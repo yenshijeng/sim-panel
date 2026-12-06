@@ -73,19 +73,10 @@
     else checkEnd();
   }
 
-  function parseBlock(text) {
-    var txt = String(text || '').replace(/^\s*```\w*\s*/, '').replace(/```\s*$/, ''), j = null;
-    try { j = JSON.parse(txt); } catch (e) {
-      var m = txt.match(/\{[\s\S]*\}/); if (m) { try { j = JSON.parse(m[0]); } catch (e2) {
-        /* DS 常見錯誤：全形引號、結尾多逗號 */
-        try { j = JSON.parse(m[0].replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, '$1')); } catch (e3) {}
-      } }
-    }
-    if (j && !Array.isArray(j.events) && j.type) j = { events: [j] };
-    return j && Array.isArray(j.events) ? j : null;
-  }
+  function parseBlock(text) { return SIM.parseBlock(text); }
   function onEvents(d) {
-    if (!S) { post({ t: 'ingested', id: d.id, status: 'later' }); return; }
+    /* AI 還在打字時不讀：半截的區塊會被修復成「完整」的，打完又再套用一次 */
+    if (!S || busy) { post({ t: 'ingested', id: d.id, status: 'later' }); return; }
     var j = parseBlock(d.text);
     if (!j) { post({ t: 'ingested', id: d.id, status: 'ok', msg: '事件格式無法解析，已略過' }); if (S.phase === 'setup') worldFail('世界設定的格式寫壞了'); return; }
     if (S.phase === 'setup') {

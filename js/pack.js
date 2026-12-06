@@ -70,6 +70,8 @@ SIM.pack = (function () {
 
     var hurt = arr(raw.hurt).map(function (s) { return str(s, 6); }).filter(Boolean).slice(0, 6);
     p.hurt = hurt.length >= 2 ? hurt : D.hurt.slice();
+    /* 第一級要是健康狀態；AI 常從「輕傷」開始寫 */
+    if (!/^(無|正常|健康|良好|完好|無傷|安好|健全)$/.test(p.hurt[0])) { p.hurt.unshift('無'); if (p.hurt.length > 6) p.hurt.splice(5, 1); }
 
     var cats = arr(raw.itemCats).map(function (s) { return str(s, 6); }).filter(Boolean).slice(0, L.itemCats);
     p.itemCats = cats.length ? cats : D.itemCats.slice();

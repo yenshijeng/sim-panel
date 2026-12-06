@@ -1,6 +1,6 @@
 /* node test/engine.test.js */
 global.window = global;
-require('../js/pack.js'); require('../js/engine.js');
+require('../js/json.js'); require('../js/pack.js'); require('../js/engine.js');
 var E = SIM.engine, PK = SIM.pack, assert = require('assert'), n = 0;
 function t(name, f) { f(); n++; console.log('✓', name); }
 
@@ -109,5 +109,28 @@ t('stripAdult 拿掉成人數值', function () {
 });
 t('brief 給原生狀態卡', function () {
   var b = E.brief(fresh('all', false)); assert.strictEqual(b.place, '奧丁'); assert.ok(b.res[0].indexOf('帝國馬克') === 0);
+});
+var W = JSON.stringify({ protocol: 'sim/v1', events: [WORLD] });
+t('JSON 修復：Sonnet 實際犯的錯（結尾多一個 }）', function () {
+  var bad = W.replace(/\}\]\}$/, '}}]}');
+  assert.throws(function () { JSON.parse(bad); });
+  var j = SIM.parseBlock(bad); assert.ok(j); assert.strictEqual(j.events[0].type, 'world'); assert.strictEqual(j.events[0].hook, '報告兩點前要交');
+});
+t('JSON 修復：少一個收尾、被截斷、全形引號、多逗號', function () {
+  assert.ok(SIM.parseBlock(W.slice(0, -2)));                       /* 少 ]} */
+  var cut = SIM.parseBlock(W.slice(0, W.indexOf('"hook"') - 1));  /* 截在 hook 前 */
+  assert.ok(cut && cut.events[0].npcs.length === 2);
+  assert.ok(SIM.parseBlock('{"protocol":"sim/v1","events":[{"type":"go","place":"港口",},]}'));
+  assert.ok(SIM.parseBlock('```sim\n{"events":[{"type":"go","place":"港口"}]}\n```'));
+  assert.ok(SIM.parseBlock('{"events":[{"type":"go","place":"字串裡的 } 和 ] 不影響"}]}').events[0].place.indexOf('}') > 0);
+});
+t('狀態等級沒有健康級時自動補「無」', function () {
+  var r = PK.normalize({ hurt: ['輕傷', '中傷', '重傷', '垂危'] }, false).pack; assert.deepStrictEqual(r.hurt, ['無', '輕傷', '中傷', '重傷', '垂危']);
+  var r2 = PK.normalize({ hurt: ['正常', '受傷', '重傷', '垂危'] }, false).pack; assert.strictEqual(r2.hurt[0], '正常');
+});
+t('開局在場：位置不同的人不算在場', function () {
+  var w = JSON.parse(JSON.stringify(WORLD)); w.npcs.push({ name: '萊因哈特', where: '軍務省' }, { name: '基爾', where: '奧丁・第七分析室' });
+  var s = E.create(form, 'c', 'all'); E.applyWorld(s, w); E.commitDraft(s);
+  assert.ok(s.scene.indexOf('萊因哈特') < 0); assert.ok(s.scene.indexOf('基爾') >= 0); assert.ok(s.npcs['萊因哈特']);
 });
 console.log('\n全部通過：' + n + ' 項');

@@ -106,7 +106,13 @@ SIM.engine = (function () {
     var t = me.time || {};
     s.time = { y: Math.round(num(t.y, s.pack.calendar.start || 1)), m: clamp(Math.round(num(t.m, 1)), 1, 12), d: clamp(Math.round(num(t.d, 1)), 1, 31), hh: clamp(Math.round(num(t.hh, 8)), 0, 23), mm: clamp(Math.round(num(t.mm, 0)), 0, 59) };
     (d.npcs || []).forEach(function (n) { applyNpc(s, n, true); });
-    s.scene = (d.npcs || []).filter(function (n) { return n && n.name && n.here !== false; }).map(function (n) { return str(n.name, 12); }).slice(0, 4);
+    /* 在場：明寫 here，或位置跟開局地點一樣（沒寫位置的也算） */
+    var pl = s.place;
+    s.scene = (d.npcs || []).filter(function (n) {
+      if (!n || !n.name || n.here === false) return false;
+      if (n.here === true || !n.where || !pl) return true;
+      var w = String(n.where); return w === pl || w.indexOf(pl) >= 0 || pl.indexOf(w) >= 0;
+    }).map(function (n) { return str(n.name, 12); }).slice(0, 4);
     s.hook = d.hook || '';
     s.phase = 'play';
     delete s.draft;
