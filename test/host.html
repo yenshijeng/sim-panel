@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>假 LunaTalk 聊天頁</title>
+<style>body{font:14px sans-serif;margin:0}#chat{padding:10px;height:70vh;overflow:auto}.message-item{border:1px solid #ccc;margin:4px;padding:4px}.is-user{background:#eef}</style></head>
+<body>
+<div id="chat">
+  <div class="message-item is-ai"><div class="message-bubble"><p class="hc-p">你的世界，由你決定。按右下角開始。</p></div></div>
+</div>
+<textarea class="uni-textarea-textarea"></textarea><button data-lt="send">送出</button>
+<script>
+/* 假的 luna API 與平台行為：送出後 0.8 秒回一則 AI 訊息 */
+var cbs={},bs=null;
+window.luna={beforeSend:function(f){bs=f},on:function(n,f){(cbs[n]=cbs[n]||[]).push(f)}};
+window.SENT=[];
+var WORLD=window.parent.WORLD_JSON;
+document.querySelector('[data-lt="send"]').onclick=function(){
+  var ta=document.querySelector('textarea'),t=ta.value;if(!t)return;
+  if(bs)t=bs(t);window.SENT.push(t);ta.value='';
+  var u=document.createElement('div');u.className='message-item is-user';u.innerHTML='<div class="message-bubble"></div>';u.firstChild.textContent=t;document.getElementById('chat').appendChild(u);
+  setTimeout(function(){
+    var a=document.createElement('div');a.className='message-item is-ai';
+    if(t.indexOf('【建立世界】')===0) a.innerHTML='<div class="message-bubble"><div class="sim-ev" style="display:none"></div></div>';
+    else a.innerHTML='<div class="message-bubble"><p class="hc-st">宇宙曆796年4月12日 10:00｜第七分析室</p><p class="hc-p">艾莉卡把文件丟在你桌上。</p><p class="hc-d">【艾莉卡】「看看吧。」</p><hc-btn send="接下文件">1.【積極】接下文件</hc-btn><div class="sim-ev" style="display:none"></div></div>';
+    a.querySelector('.sim-ev').textContent=t.indexOf('【建立世界】')===0?WORLD:JSON.stringify({protocol:'sim/v1',events:[{type:'res',key:'mark',n:-30,why:'咖啡'},{type:'nstat',name:'艾莉卡',key:'favor',n:2}]});
+    document.getElementById('chat').appendChild(a);
+    (cbs['message:done']||[]).forEach(function(f){f()});
+  },800);
+};
+</script>
+<script id="ld"></script>
+</body></html>

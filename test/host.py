@@ -1,0 +1,52 @@
+"""載入器整合測試：python3 -I test/host.py <repo>"""
+import sys, threading, http.server, functools, json, re
+from playwright.sync_api import sync_playwright
+repo = sys.argv[1]
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8766), functools.partial(Q, directory=repo))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+rules = json.load(open(repo + '/loader/rules_adult.json'))
+code = re.search(r'id="sim-src">([\s\S]*)</script>', rules[0]['replace']).group(1)
+code = code.replace("https://yenshijeng.github.io/sim-panel/?mode='+MODE", "http://127.0.0.1:8766/index.html?mode='+MODE")
+assert '127.0.0.1' in code
+world = open(repo + '/test/world.json', encoding='utf-8').read()
+errs = []
+with sync_playwright() as p:
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1366, 'height': 820})
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'net::' not in m.text and 'Failed to load' not in m.text else None)
+    pg.add_init_script('window.WORLD_JSON=' + json.dumps(world))
+    pg.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg.evaluate("c => { window.WORLD_JSON = window.WORLD_JSON; (0,eval)(c) }", code)
+    fr = None
+    for _ in range(40):
+        pg.wait_for_timeout(250)
+        fr = next((f for f in pg.frames if 'index.html' in f.url), None)
+        if fr:
+            try:
+                fr.wait_for_selector('#cfName', timeout=500); break
+            except Exception: pass
+    assert fr, '面板 iframe 沒載入'
+    fr.wait_for_selector('#cfAdult', state='attached', timeout=6000)
+    fr.fill('#cfName', '齊格飛'); fr.fill('#cfCore', '銀河英雄傳說'); fr.click('#cfGo')
+    fr.wait_for_selector('#cwGo', timeout=10000)
+    sent0 = pg.evaluate('window.SENT')
+    assert sent0[0].startswith('【建立世界】') and '[[SIM]]' not in sent0[0], '建立世界階段不附狀態'
+    fr.click('#cwGo'); pg.wait_for_timeout(2500)
+    sent = pg.evaluate('window.SENT')
+    assert sent[1].startswith('【開局】') and '[[SIM]]' in sent[1], sent[1][:200]
+    assert '在場' in sent[1]
+    top = fr.inner_text('#top')
+    assert '帝國馬克 770' in top, top
+    assert '艾莉卡' in fr.inner_text('#stream')
+    # 縮成浮動鈕 → 原生聊天出現精簡狀態卡
+    fr.click('[data-a="min"]'); pg.wait_for_timeout(600)
+    card = pg.inner_text('.sim-card')
+    assert '齊格飛' in card and '帝國馬克 770' in card, card
+    pg.screenshot(path='/home/claude/shots/host_card.png')
+    pg.click('.sc-x'); pg.wait_for_timeout(300)
+    assert pg.is_visible('.sim-tog') and not pg.is_visible('.sim-card')
+    b.close()
+srv.shutdown()
+print('錯誤：', errs or '無'); print('全部通過' if not errs else '有錯誤')

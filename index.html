@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>自訂世界模擬器・面板</title>
+<link rel="stylesheet" href="css/panel.css?v=0.1.0">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="t-cell t-time" id="tTime">—</div>
+    <div class="t-cell" id="tPlace">—</div>
+    <span id="tRes"></span>
+    <div class="t-cell" id="tHurt">—</div>
+    <div class="t-cell t-hint" id="tHint"></div>
+    <div class="t-tools">
+      <span class="t-cell" id="tArt" hidden></span>
+      <button class="tb" data-a="edit" title="手動修改數值、物品、人物">✏ 修改</button>
+      <button class="tb" data-a="menu" title="存檔與設定">☰</button>
+      <button class="tb" data-a="min" title="回到平台聊天">回聊天</button>
+    </div>
+  </header>
+
+  <aside id="left" class="col">
+    <div class="me-card">
+      <div class="avatar" id="meAvatar"></div>
+      <div class="me-name" id="meName">—</div>
+      <div class="me-sub" id="meSub"></div>
+    </div>
+    <div class="sec"><h4>屬性</h4><div id="meStats"></div></div>
+    <dl class="kv" id="meKv"></dl>
+    <div class="sec"><h4 id="skillTitle">能力</h4><ul class="list" id="meSkills"></ul></div>
+    <div class="sec"><h4>外表</h4><p class="small" id="meLook"></p></div>
+    <div class="sec codex">
+      <h4>紀事卷</h4>
+      <div class="codex-btns">
+        <button data-a="world">世界設定</button><button data-a="lore">見聞</button><button data-a="log">紀事</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="mid" class="col">
+    <div id="stream"></div>
+    <div id="busy" hidden>⏳ <span id="busyT">AI 回覆中…</span></div>
+    <div id="composer">
+      <div class="quick">
+        <button data-q="explore">🧭 探索</button>
+        <button data-q="talk">💬 交談</button>
+        <button data-q="look">👁 查看四周</button>
+        <button data-q="rest">⏳ 休息</button>
+      </div>
+      <div class="inrow">
+        <textarea id="input" rows="2" placeholder="寫下你的行動或對白，Enter 送出，Shift+Enter 換行"></textarea>
+        <button id="sendBtn">送出</button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="right" class="col">
+    <div class="sec" id="pendBox" hidden>
+      <h4>🎁 待收下</h4><ul class="list" id="pending"></ul>
+    </div>
+    <div class="sec">
+      <h4>在場 <small id="sceneCount"></small></h4>
+      <div id="scene"></div>
+    </div>
+    <div class="sec grow">
+      <h4>關係人物 <small id="npcCount"></small></h4>
+      <div id="npcs"></div>
+    </div>
+    <div class="sec">
+      <h4>所有物</h4>
+      <div class="tabs" id="itemTabs"></div>
+      <div class="grid" id="items"></div>
+    </div>
+    <div class="sec">
+      <h4>任務與線索</h4>
+      <ul class="list" id="quests"></ul>
+    </div>
+  </aside>
+
+  <nav id="mtabs">
+    <button data-m="left">自己</button>
+    <button data-m="mid" class="on">劇情</button>
+    <button data-m="right">世界</button>
+  </nav>
+</div>
+
+<div id="modal" hidden><div class="m-box"><button class="m-x" data-a="close">✕</button><div id="mBody"></div></div></div>
+<div id="tip" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="js/pack.js?v=0.1.0"></script>
+<script src="js/imggen.js?v=0.1.0"></script>
+<script src="js/img.js?v=0.1.0"></script>
+<script src="js/store.js?v=0.1.0"></script>
+<script src="js/engine.js?v=0.1.0"></script>
+<script src="js/form.js?v=0.1.0"></script>
+<script src="js/app.js?v=0.1.0"></script>
+</body>
+</html>
