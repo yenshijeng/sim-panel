@@ -51,7 +51,10 @@ SIM.pack = (function () {
     var used = {};
     p.res = arr(raw.res).slice(0, L.res).map(function (o, i) {
       var init = Math.max(0, Math.round(num(o.init, 0)));
-      return { key: okKey(o.key, used, i, 'r'), name: str(o.name, 8) || '資源' + (i + 1), init: init, cap: Math.max(1, Math.round(num(o.cap, Math.max(10, init || 100)))) };
+      /* 單次上限不超過「初始值或 100」的 5 倍，避免 AI 一次灑幾萬 */
+      var cap = Math.max(1, Math.round(num(o.cap, Math.max(10, init || 100))));
+      cap = Math.min(cap, Math.max(init, 100) * 5);
+      return { key: okKey(o.key, used, i, 'r'), name: str(o.name, 8) || '資源' + (i + 1), init: init, cap: cap };
     });
     if (arr(raw.res).length > L.res) w.push('資源超過 ' + L.res + ' 種，只取前 ' + L.res + ' 種');
     if (!p.res.length) { p.res = JSON.parse(JSON.stringify(D.res)); }
@@ -71,7 +74,7 @@ SIM.pack = (function () {
     var hurt = arr(raw.hurt).map(function (s) { return str(s, 6); }).filter(Boolean).slice(0, 6);
     p.hurt = hurt.length >= 2 ? hurt : D.hurt.slice();
     /* 第一級要是健康狀態；AI 常從「輕傷」開始寫 */
-    if (!/^(無|正常|健康|良好|完好|無傷|安好|健全)$/.test(p.hurt[0])) { p.hurt.unshift('無'); if (p.hurt.length > 6) p.hurt.splice(5, 1); }
+    if (!/^(無|無恙|無礙|無傷|正常|健康|健在|良好|完好|安好|健全)$/.test(p.hurt[0])) { p.hurt.unshift('無'); if (p.hurt.length > 6) p.hurt.splice(5, 1); }
 
     var cats = arr(raw.itemCats).map(function (s) { return str(s, 6); }).filter(Boolean).slice(0, L.itemCats);
     p.itemCats = cats.length ? cats : D.itemCats.slice();
@@ -97,7 +100,7 @@ SIM.pack = (function () {
       p.adultStats = ad.slice(0, L.adultStats).map(function (o, i) { var s = numStat(o, i, used, 'a', 0, 100); s.adult = true; return s; });
     } else p.adultStats = [];
 
-    var rels = arr(raw.rels).map(function (s) { return str(s, 6); }).filter(Boolean).slice(0, L.rels);
+    var rels = arr(raw.rels).map(function (s) { return str(s && typeof s === 'object' ? (s.name || s.label || s.text) : s, 10); }).filter(Boolean).slice(0, L.rels);
     p.rels = rels.length >= 2 ? rels : D.rels.slice();
     if (p.rels.indexOf('陌生') < 0) p.rels.unshift('陌生');
     return { pack: p, warns: w };

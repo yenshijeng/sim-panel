@@ -136,7 +136,19 @@
   }, 1000);
 
   /* ---------- 劇情串流 ---------- */
-  function npcSrc(name) { var n = S && S.npcs[name]; return n ? (SIM.img.src(n.img) || sil(n.sex)) : ''; }
+  function npcOf(name) {
+    if (!S || !name) return null;
+    if (S.npcs[name]) return S.npcs[name];
+    var k, first, hit = null;
+    for (k in S.npcs) {
+      first = k.split(/[·・．.\s]/)[0];
+      if (first === name || (name.length >= 2 && k.indexOf(name) >= 0) || (first.length >= 2 && name.indexOf(first) >= 0)) {
+        if (hit) return null; hit = S.npcs[k];
+      }
+    }
+    return hit;
+  }
+  function npcSrc(name) { var n = npcOf(name); return n ? (SIM.img.src(n.img) || sil(n.sex)) : ''; }
   function face(name) { return pic(npcSrc(name), name, 'fa'); }
   var CJK = '[㐀-鿿　-〿＀-￯]';
   var FW = { ',': '，', '?': '？', '!': '！', ':': '：', ';': '；' };

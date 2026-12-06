@@ -82,7 +82,10 @@ SIM.engine = (function () {
 
   /* world 事件：只在建立世界階段。回傳 { warns, npcs } 給確認畫面 */
   function applyWorld(s, e) {
-    var r = P().normalize(e.pack, s.adult);
+    /* 有些模型把 me、npcs、hook 寫進 pack 裡面，拉出來 */
+    var pk = e.pack && typeof e.pack === 'object' ? e.pack : {};
+    ['me', 'npcs', 'hook'].forEach(function (k) { if (e[k] == null && pk[k] != null) { e[k] = pk[k]; delete pk[k]; } });
+    var r = P().normalize(pk, s.adult);
     s.pack = r.pack; resetValues(s);
     s.draft = { me: e.me || {}, npcs: Array.isArray(e.npcs) ? e.npcs.slice(0, 8) : [], hook: str(e.hook, 200), warns: r.warns };
     return s.draft;
@@ -106,13 +109,18 @@ SIM.engine = (function () {
     var t = me.time || {};
     s.time = { y: Math.round(num(t.y, s.pack.calendar.start || 1)), m: clamp(Math.round(num(t.m, 1)), 1, 12), d: clamp(Math.round(num(t.d, 1)), 1, 31), hh: clamp(Math.round(num(t.hh, 8)), 0, 23), mm: clamp(Math.round(num(t.mm, 0)), 0, 59) };
     (d.npcs || []).forEach(function (n) { applyNpc(s, n, true); });
-    /* 在場：明寫 here，或位置跟開局地點一樣（沒寫位置的也算） */
-    var pl = s.place;
-    s.scene = (d.npcs || []).filter(function (n) {
-      if (!n || !n.name || n.here === false) return false;
-      if (n.here === true || !n.where || !pl) return true;
-      var w = String(n.where); return w === pl || w.indexOf(pl) >= 0 || pl.indexOf(w) >= 0;
-    }).map(function (n) { return str(n.name, 12); }).slice(0, 4);
+    /* 在場：明寫 here 為準；沒寫就比對位置（開局地點最後一段和人物位置有共同的兩字詞） */
+    var segs = function (t) { return String(t || '').split(/[·・，,、\s()（）\/｜|-]+/).filter(Boolean); };
+    var bi = function (t) { var o = {}; for (var i = 0; i + 1 < t.length; i++) o[t.substr(i, 2)] = 1; return o; };
+    var plSegs = segs(s.place), plLast = plSegs[plSegs.length - 1] || '', plBi = bi(plSegs.length > 1 ? plSegs.slice(1).join('') : plLast);
+    var near = function (w) {
+      if (!w || !s.place) return true;
+      return segs(w).some(function (x) { return Object.keys(bi(x)).some(function (b) { return plBi[b]; }); });
+    };
+    var cand = (d.npcs || []).filter(function (n) { return n && n.name; });
+    s.scene = cand.filter(function (n) { return n.here === true || (n.here !== false && near(n.where)); })
+      .map(function (n) { return str(n.name, 12); }).slice(0, 4);
+    if (!s.scene.length && cand.length && cand[0].here !== false) s.scene = [str(cand[0].name, 12)];
     s.hook = d.hook || '';
     s.phase = 'play';
     delete s.draft;

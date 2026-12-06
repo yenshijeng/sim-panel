@@ -133,4 +133,24 @@ t('開局在場：位置不同的人不算在場', function () {
   var s = E.create(form, 'c', 'all'); E.applyWorld(s, w); E.commitDraft(s);
   assert.ok(s.scene.indexOf('萊因哈特') < 0); assert.ok(s.scene.indexOf('基爾') >= 0); assert.ok(s.npcs['萊因哈特']);
 });
+t('六個模型的真實世界包（2026-12-06）都能讀出完整資料', function () {
+  var fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'samples');
+  fs.readdirSync(dir).filter(function (f) { return /\.txt$/.test(f); }).forEach(function (f) {
+    var j = SIM.parseBlock(fs.readFileSync(path.join(dir, f), 'utf8')); assert.ok(j, f + ' 解析失敗');
+    var w = j.events.filter(function (e) { return e.type === 'world'; })[0]; assert.ok(w, f + ' 沒有 world');
+    var s = E.create(form, 'c', 'all'); E.applyWorld(s, w); E.commitDraft(s);
+    assert.ok(s.place, f + ' 沒有地點'); assert.ok(s.player.skills.length, f + ' 沒有能力');
+    assert.ok(Object.keys(s.npcs).length >= 2, f + ' 人物太少'); assert.ok(s.scene.length >= 1, f + ' 沒有在場人物');
+    assert.ok(s.hook, f + ' 沒有開局事件'); assert.ok(s.pack.rels.every(function (r) { return r.indexOf('[object') < 0; }), f + ' 關係壞掉');
+    assert.ok(/^(無|無恙|正常)/.test(s.hurt), f + ' 開局狀態不是健康：' + s.hurt);
+  });
+});
+t('物件提早收尾＋重複 key（DS 4.1F）：合併而不是覆蓋', function () {
+  var bad = '{"events":[{"type":"world","me":{"age":21,"who":"甲"},"npcs":[{"name":"A","who":"科長"}],"hook":"h"},"me":{"look":"x"},"npcs":[{"name":"A","rel":"同僚"}]}}';
+  var w = SIM.parseBlock(bad).events[0];
+  assert.strictEqual(w.me.who, '甲'); assert.strictEqual(w.me.look, 'x'); assert.strictEqual(w.npcs[0].who, '科長'); assert.strictEqual(w.npcs[0].rel, '同僚');
+});
+t('資源單次上限不超過初始值（或100）的 5 倍', function () {
+  var r = PK.normalize({ res: [{ key: 'm', name: '錢', init: 800, cap: 50000 }] }, false).pack; assert.strictEqual(r.res[0].cap, 4000);
+});
 console.log('\n全部通過：' + n + ' 項');
