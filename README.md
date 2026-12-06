@@ -6,7 +6,7 @@ LunaTalk「自訂世界模擬器」三欄全接管面板。從 xiuxian-panel（�
 - `loader/loader.js`：版面規則用的載入器原始碼。改完執行 `node tools/build-rules.js`，產生：
   - `loader/rules_all.json`：全年齡主卡的版面規則
   - `loader/rules_adult.json`：R18 姊妹卡的版面規則
-- 開場白必須含「你的世界，由你決定」和 `[[SIM_PANEL]]`。
+- 開場白必須含「你的世界，由你決定」。`[[SIM_PANEL]]` 是版面規則的 mountTrigger，不用寫進開場白。
 - 規格見 LunaTalk 專案 `通用模擬器面板/`。
 
 ## 測試

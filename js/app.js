@@ -409,7 +409,7 @@
       '<div class="fld"><label>故事基調</label>' + sel('cfTone', F.tones, cf.tone) + '</div></div>' +
       '<div class="fld"><label>世界特性（可多選）</label><div class="chips" id="cfTraits">' + F.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
       (MODE === 'adult' ? '<div class="fld adult"><label class="ck"><input type="checkbox" id="cfAdult"' + (cf.adult ? ' checked' : '') + '> 成人選項：開放親密關係描寫與成人向人物數值（性欲值等）</label></div>' : '') +
-      '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn pri" id="cfGo">建立世界</button></div></div>';
+      '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn" data-a="min" title="回平台聊天畫面（例如先換模型）">回聊天</button><button class="btn pri" id="cfGo">建立世界</button></div></div>';
     modal(h, true);
     var body = $('mBody');
     ['cfType', 'cfScene', 'cfTone'].forEach(function (id) { $(id).onchange = function () { $(id + 'C').hidden = this.value !== '__c'; }; });
@@ -443,7 +443,8 @@
   }
   function waitWorld() {
     modal('<div class="cc"><h3>正在建立世界…</h3><p class="small">AI 正在設計「' + esc(S.form.core || S.form.type) + '」的資源、屬性、人物數值與開局人物。通常十幾秒到一分鐘。</p>' +
-      '<div class="nav"><button class="btn" id="wwRe">重新送出</button><button class="btn" id="wwDef">改用預設通用包</button></div></div>', true);
+      '<p class="small">AI 沒反應或回覆錯誤時，可以先按「回聊天」到平台換模型，再回來按「重新送出」。</p>' +
+      '<div class="nav"><button class="btn" data-a="min">回聊天</button><button class="btn" id="wwRe">重新送出</button><button class="btn" id="wwDef">改用預設通用包</button></div></div>', true);
     $('wwRe').onclick = resendWorld;
     $('wwDef').onclick = useDefault;
   }
@@ -456,7 +457,7 @@
   function worldFail(why) {
     if (!S || S.phase !== 'setup') return;
     modal('<div class="cc"><h3>世界沒有建好</h3><p>' + esc(why) + '。</p><p class="small">可以再請 AI 試一次，或先用預設通用包開始（資源「金錢」、屬性「等級」、人物數值「好感」），之後再用「✏ 修改」調整。</p>' +
-      '<div class="nav"><button class="btn" id="wfRe">再試一次</button><button class="btn pri" id="wfDef">用預設通用包</button></div></div>', true);
+      '<div class="nav"><button class="btn" data-a="min">回聊天</button><button class="btn" id="wfRe">再試一次</button><button class="btn pri" id="wfDef">用預設通用包</button></div></div>', true);
     $('wfRe').onclick = resendWorld; $('wfDef').onclick = useDefault;
   }
 
@@ -492,7 +493,7 @@
         return '<div class="er"><span class="en2"><b>' + esc(n.name) + '</b> <small>' + esc([n.who, n.age ? n.age + '歲' : ''].filter(Boolean).join('・')) + '</small></span><button class="ex" data-del="npc:' + i + '" title="不要這個人">×</button></div>';
       }).join('') : '<p class="small">無（開場時由 AI 安排）</p>') +
       '<div class="fld"><label>開局事件</label><textarea id="cwHook" rows="2" maxlength="200">' + esc(d.hook || '') + '</textarea></div>' +
-      '<div class="nav"><button class="btn" id="cwRe">重新生成</button><button class="btn" id="cwDef">改用預設通用包</button><button class="btn pri" id="cwGo">開始</button></div></div>';
+      '<div class="nav"><button class="btn" data-a="min">回聊天</button><button class="btn" id="cwRe">重新生成</button><button class="btn" id="cwDef">改用預設通用包</button><button class="btn pri" id="cwGo">開始</button></div></div>';
     modal(h, true);
     $('mBody').onclick = function (e) {
       var x = e.target.closest('[data-del]'); if (!x) return;
@@ -613,7 +614,7 @@
     var d = S.dead;
     modal('<div class="end"><h3>角色死亡</h3><p>' + esc(S.player.name) + '，死於' + esc(d.at) + (d.age ? '，享年 ' + d.age + ' 歲' : '') + '。<br>' + esc(d.why) + '</p>' +
       '<p class="small">可以匯出存檔留念；如果覺得是 AI 判斷錯誤，可以用「手動修改」把狀態改回來。</p>' +
-      '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" id="endCopy" hidden>複製</button><button class="btn" id="endFix">手動修改</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
+      '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" id="endCopy" hidden>複製</button><button class="btn" id="endFix">手動修改</button><button class="btn" data-a="min">回聊天</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
       '<textarea id="endCode" rows="3" hidden style="width:100%;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"></textarea></div>', true);
     $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; $('endCopy').hidden = false; expCode(function (code) { t.value = code; t.select(); }); };
     $('endCopy').onclick = function () { copyBox($('endCode')); };
