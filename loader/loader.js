@@ -19,6 +19,7 @@ var CSS='#sim-root{position:fixed;z-index:9999;left:0;top:0;width:100%;height:10
 '.sim-card b{color:#d8b46a}.sim-card .sc-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.sim-card .sc-x{background:none;border:none;color:#9aa3a8;cursor:pointer;font-size:14px}.sim-card .sc-r{color:#9aa3a8}.sim-card .sc-hurt{color:#d9645a}'+
 '.sim-tog{position:absolute;right:0;bottom:66px;background:#1a2026;border:1px solid #d8b46a;color:#d8b46a;border-radius:12px;font-size:12px;padding:2px 8px;cursor:pointer}'+
 '@media (max-width:700px){#sim-root.sim-min{bottom:calc(90px + env(safe-area-inset-bottom,0px))}.sim-card{width:min(250px,80vw)}}';
+if(MODE==='adult')CSS=CSS.replace(/#d8b46a/g,'#e3ad8c').replace(/rgba\(216,180,106/g,'rgba(224,127,155').replace(/#1a2026/g,'#281c22').replace(/#12161a/g,'#150f12').replace(/rgba\(18,22,26/g,'rgba(30,21,25');
 function inputEl(){var a=[].slice.call(document.querySelectorAll('textarea.uni-textarea-textarea'));return a.filter(function(el){return el.offsetParent!==null||el.getClientRects().length>0})[0]||a[0]||null}
 /* 原生聊天精簡狀態卡：面板存的最新狀態；只在縮成浮動鈕時顯示 */
 var brief=null,bOpen=lg(BUIK)!=='off';try{brief=JSON.parse(lg(BRK)||'null')}catch(e){brief=null}
@@ -115,7 +116,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.SIMP={ver:'0.2',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.3',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;

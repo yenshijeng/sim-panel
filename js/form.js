@@ -6,7 +6,16 @@ SIM.FORM = {
   tones: ['權力鬥爭', '冒險探索', '生存求生', '日常戀愛', '懸疑推理', '輕鬆搞笑', '黑暗殘酷', '熱血成長', '經營發展'],
   traits: ['角色有獨立生活', '多角色並行', '關係網絡複雜', '深度劇情', '隨機事件豐富', '世界會自己變化', '死亡是真的', '後宮向', '慢節奏'],
   ids: ['普通人', '特殊能力者', '穿越者', '重生者', '原作角色', '反派', '大人物的部下', '一無所有的流浪者'],
-  genders: ['男', '女', '其他']
+  genders: ['男', '女', '其他'],
+  /* 成人版專屬 */
+  adultTones: ['情慾糾葛', '權力與慾望', '後宮經營'],
+  adultTraits: ['親密描寫細膩', '暴力血腥寫實', '多角關係'],
+  prefers: ['女性', '男性', '皆可']
+};
+/* 依卡別取選項清單 */
+SIM.formLists = function (adult) {
+  var F = SIM.FORM;
+  return { tones: adult ? F.tones.concat(F.adultTones) : F.tones, traits: adult ? F.traits.concat(F.adultTraits) : F.traits };
 };
 
 /* 【建立世界】訊息：只要 world 事件，不寫正文 */
@@ -24,7 +33,7 @@ SIM.worldMsg = function (f, adult) {
     if (f.ability) L.push('能力與個性：' + f.ability);
   }
   L.push('開局場景：' + f.scene, '故事基調：' + f.tone, '世界特性：' + (f.traits.length ? f.traits.join('、') : '（無）'));
-  if (adult) L.push('成人選項：開');
+  if (adult) { L.push('成人向：開'); if (f.prefer) L.push('對象偏好：' + f.prefer + '（主要感情與親密對象以此為主）'); }
   L.push('（這一回合只輸出一個 sim 區塊，裡面只有一個 world 事件；不要寫正文、時空列與行動按鈕。）');
   return L.join('\n');
 };

@@ -3,6 +3,7 @@
   var E = SIM.engine, ST = SIM.store, PK = SIM.pack;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
   var MODE = /[?&]mode=adult/.test(location.search) ? 'adult' : 'all';
+  if (MODE === 'adult') { document.documentElement.classList.add('adult'); var bdg = document.createElement('div'); bdg.className = 't-cell t-adult'; bdg.textContent = '🔞 成人版'; bdg.title = '成人向：親密完整描寫、戰鬥與暴力更直接；所有角色皆成年'; var tp = document.getElementById('top'); if (tp) tp.insertBefore(bdg, tp.firstChild); }
   var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有資源增減、得失物品、換地點、新人物登場、在場人物變動、時間經過，就要在正文後輸出 sim 區塊。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '', turn = 0, recent = {}, curRun = '';
   var $ = function (id) { return document.getElementById(id); };
@@ -226,7 +227,7 @@
     var hi = E.hurtIdx(S);
     $('tHurt').textContent = '❤ ' + S.hurt;
     $('tHurt').classList.toggle('warn', hi > 0 || !!S.dead);
-    $('tHint').textContent = pk.name + (S.adult ? '・成人選項' : '');
+    $('tHint').textContent = pk.name;
 
     var psrc = SIM.img.src(p.img) || sil(p.gender);
     $('meAvatar').outerHTML = '<div class="avatar" id="meAvatar" data-zoom="' + esc(SIM.img.src(p.img)) + '">' + pic(psrc, p.name, 'av-in') + '</div>';
@@ -402,7 +403,7 @@
   }
 
   /* ---------- 開局表單 ---------- */
-  var F = SIM.FORM, cf = null;
+  var F = SIM.FORM, FL = SIM.formLists(MODE === 'adult'), cf = null;
   function sel(id, list, val, custom) {
     var inList = list.indexOf(val) >= 0;
     return '<select id="' + id + '">' + list.map(function (x) { return '<option' + (x === val ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
@@ -410,7 +411,7 @@
       '<input id="' + id + 'C" placeholder="自訂內容" value="' + esc(inList ? '' : val || '') + '"' + (!inList && val ? '' : ' hidden') + ' maxlength="30">';
   }
   function openCreate() {
-    cf = cf || { type: F.types[0], core: '', name: '', gender: '男', age: '', who: '', gen: 'ai', look: '', ability: '', scene: F.scenes[0], tone: F.tones[0], traits: [], adult: false };
+    cf = cf || { type: F.types[0], core: '', name: '', gender: '男', age: '', who: '', gen: 'ai', look: '', ability: '', scene: F.scenes[0], tone: F.tones[0], traits: [], prefer: MODE === 'adult' ? F.prefers[0] : '' };
     var h = '<div class="cc"><h3>建立你的世界</h3>' +
       '<div class="fld"><label>世界類型</label>' + sel('cfType', F.types, cf.type) + '</div>' +
       '<div class="fld"><label>世界核心設定 <small>（作品名、時代、你想要的世界觀；可留空讓 AI 決定）</small></label><textarea id="cfCore" rows="2" maxlength="300" placeholder="例如：銀河英雄傳說，萊因哈特崛起前的帝國">' + esc(cf.core) + '</textarea></div>' +
@@ -422,8 +423,9 @@
       (cf.gen === 'detail' ? '<div class="fld"><label>外表</label><input id="cfLook" maxlength="80" value="' + esc(cf.look) + '" placeholder="髮色、身材、穿著、特徵"></div>' +
         '<div class="fld"><label>能力與個性</label><textarea id="cfAbility" rows="2" maxlength="200">' + esc(cf.ability) + '</textarea></div>' : '') +
       '<div class="row2"><div class="fld"><label>開局場景</label>' + sel('cfScene', F.scenes, cf.scene) + '</div>' +
-      '<div class="fld"><label>故事基調</label>' + sel('cfTone', F.tones, cf.tone) + '</div></div>' +
-      '<div class="fld"><label>世界特性（可多選） <button class="btn sm" id="cfAll" type="button">' + (cf.traits.length === F.traits.length ? '全部取消' : '一鍵全選') + '</button></label><div class="chips" id="cfTraits">' + F.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="fld"><label>故事基調</label>' + sel('cfTone', FL.tones, cf.tone) + '</div></div>' +
+      '<div class="fld"><label>世界特性（可多選） <button class="btn sm" id="cfAll" type="button">' + (cf.traits.length === FL.traits.length ? '全部取消' : '一鍵全選') + '</button></label><div class="chips" id="cfTraits">' + FL.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
+      (MODE === 'adult' ? '<div class="fld"><label>對象偏好 <small>（主要感情與親密對象）</small></label><div class="chips" id="cfPrefer">' + F.prefers.map(function (x) { return '<button data-pf="' + x + '"' + (cf.prefer === x ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' : '') +
       '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn" data-a="min" title="回平台聊天畫面（例如先換模型）">回聊天</button><button class="btn pri" id="cfGo">建立世界</button></div></div>';
     modal(h, true);
     var body = $('mBody');
@@ -431,7 +433,8 @@
     body.onclick = function (e) {
       var g = e.target.closest('[data-g]'); if (g) { keepForm(); cf.gender = g.dataset.g; openCreate(); return; }
       var gn = e.target.closest('[data-gen]'); if (gn) { keepForm(); cf.gen = gn.dataset.gen; openCreate(); return; }
-      if (e.target.id === 'cfAll') { keepForm(); cf.traits = cf.traits.length === F.traits.length ? [] : F.traits.slice(); openCreate(); return; }
+      var pf = e.target.closest('[data-pf]'); if (pf) { keepForm(); cf.prefer = pf.dataset.pf; openCreate(); return; }
+      if (e.target.id === 'cfAll') { keepForm(); cf.traits = cf.traits.length === FL.traits.length ? [] : FL.traits.slice(); openCreate(); return; }
       var t = e.target.closest('[data-t]'); if (t) { keepForm(); var i = cf.traits.indexOf(t.dataset.t); if (i >= 0) cf.traits.splice(i, 1); else cf.traits.push(t.dataset.t); openCreate(); }
     };
     $('cfGo').onclick = function () {

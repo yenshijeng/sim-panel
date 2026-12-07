@@ -346,7 +346,7 @@ SIM.engine = (function () {
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
       .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.next ? '；' + v.next : '') + (v.due && absMin(s.time) > v.due ? '（時間已過，這回合交代結果並更新）' : ''); });
     if (rec.length) o['人物動向'] = rec;
-    if (s.adult) o['成人選項'] = '開';
+    if (s.adult) { o['成人向'] = '開'; if (s.form && s.form.prefer) o['對象偏好'] = s.form.prefer; }
     if (s.dead) o['狀態'] = '已死亡';
     return o;
   }

@@ -189,3 +189,13 @@ h4 small{color:var(--dim);font-weight:400}
 .er{flex-wrap:wrap}
 .er .ev.wide{flex:1 1 100%;order:3}
 .m-box{width:min(720px,94vw)}
+/* ===== 成人版：夜色主題（暗紅＋玫瑰金） ===== */
+html.adult{--bg:#150f12;--pane:#1e1519;--pane2:#281c22;--line:#3e2a33;--ink:#ece0dc;--dim:#a8979b;--jade:#e07f9b;--gold:#e3ad8c;--red:#ff6b6b}
+html.adult #top{background:linear-gradient(#271a20,#1b1317)}
+html.adult #mid::before{background:radial-gradient(ellipse at 50% 0%,rgba(224,127,155,.10),transparent 60%),radial-gradient(ellipse at 50% 100%,rgba(227,173,140,.07),transparent 60%)}
+html.adult #sendBtn,html.adult .btn.pri{background:#7a2f45;border-color:var(--jade)}
+html.adult .bar i{background:linear-gradient(90deg,#9c3d5a,var(--jade))}
+.t-adult{color:#ffd6e0;border-color:#b0475f;background:#3a1a24;font-weight:600}
+html.adult .msg.a{background:rgba(32,22,27,.92)}
+html.adult .msg.u .ub{background:#4a2433;border-color:#6e3448}
+html.adult #tip,html.adult #toast{background:#120c0f}

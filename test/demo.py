@@ -25,7 +25,14 @@ def run(mode, w, h, tag):
         pg.click('#cfTraits [data-t="關係網絡複雜"]')
         assert pg.query_selector('#cfAdult') is None, '成人選項勾選框已移除'
         pg.click('#cfAll')
-        assert pg.eval_on_selector_all('#cfTraits .on', 'e => e.length') == 9, '一鍵全選'
+        nt = 12 if mode == 'adult' else 9
+        assert pg.eval_on_selector_all('#cfTraits .on', 'e => e.length') == nt, '一鍵全選'
+        assert (pg.query_selector('#cfPrefer') is not None) == (mode == 'adult'), '對象偏好只在成人版'
+        assert pg.evaluate("document.documentElement.classList.contains('adult')") == (mode == 'adult'), '成人版主題'
+        assert (pg.query_selector('.t-adult') is not None) == (mode == 'adult'), '成人版標記'
+        has_tone = pg.evaluate("[...document.querySelectorAll('#cfTone option')].some(o => o.textContent === '情慾糾葛')")
+        assert has_tone == (mode == 'adult'), '成人版基調'
+        if mode == 'adult': pg.click('#cfPrefer [data-pf="男性"]')
         pg.click('#cfAll')
         assert pg.eval_on_selector_all('#cfTraits .on', 'e => e.length') == 0, '全部取消'
         pg.click('#cfTraits [data-t="關係網絡複雜"]')

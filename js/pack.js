@@ -94,7 +94,7 @@ SIM.pack = (function () {
       p.npcStats.unshift({ key: 'favor', name: '好感', kind: 'num', min: -100, max: 100, init: 0, cap: 10 });
       used.favor = 1;
     }
-    /* 成人數值：只有 R18 卡勾選成人選項才保留 */
+    /* 成人數值：只有 R18 卡才保留 */
     if (adult) {
       var ad = arr(raw.adultStats).length ? arr(raw.adultStats) : D.adultStats;
       p.adultStats = ad.slice(0, L.adultStats).map(function (o, i) { var s = numStat(o, i, used, 'a', 0, 100); s.adult = true; return s; });
