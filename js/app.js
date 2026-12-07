@@ -423,8 +423,7 @@
         '<div class="fld"><label>能力與個性</label><textarea id="cfAbility" rows="2" maxlength="200">' + esc(cf.ability) + '</textarea></div>' : '') +
       '<div class="row2"><div class="fld"><label>開局場景</label>' + sel('cfScene', F.scenes, cf.scene) + '</div>' +
       '<div class="fld"><label>故事基調</label>' + sel('cfTone', F.tones, cf.tone) + '</div></div>' +
-      '<div class="fld"><label>世界特性（可多選）</label><div class="chips" id="cfTraits">' + F.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
-      (MODE === 'adult' ? '<div class="fld adult"><label class="ck"><input type="checkbox" id="cfAdult"' + (cf.adult ? ' checked' : '') + '> 成人選項：開放親密關係描寫與成人向人物數值（性欲值等）</label></div>' : '') +
+      '<div class="fld"><label>世界特性（可多選） <button class="btn sm" id="cfAll" type="button">' + (cf.traits.length === F.traits.length ? '全部取消' : '一鍵全選') + '</button></label><div class="chips" id="cfTraits">' + F.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
       '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn" data-a="min" title="回平台聊天畫面（例如先換模型）">回聊天</button><button class="btn pri" id="cfGo">建立世界</button></div></div>';
     modal(h, true);
     var body = $('mBody');
@@ -432,6 +431,7 @@
     body.onclick = function (e) {
       var g = e.target.closest('[data-g]'); if (g) { keepForm(); cf.gender = g.dataset.g; openCreate(); return; }
       var gn = e.target.closest('[data-gen]'); if (gn) { keepForm(); cf.gen = gn.dataset.gen; openCreate(); return; }
+      if (e.target.id === 'cfAll') { keepForm(); cf.traits = cf.traits.length === F.traits.length ? [] : F.traits.slice(); openCreate(); return; }
       var t = e.target.closest('[data-t]'); if (t) { keepForm(); var i = cf.traits.indexOf(t.dataset.t); if (i >= 0) cf.traits.splice(i, 1); else cf.traits.push(t.dataset.t); openCreate(); }
     };
     $('cfGo').onclick = function () {
@@ -448,7 +448,6 @@
     cf.who = $('cfWho').value.trim(); cf.scene = pick('cfScene'); cf.tone = pick('cfTone');
     if ($('cfLook')) cf.look = $('cfLook').value.trim();
     if ($('cfAbility')) cf.ability = $('cfAbility').value.trim();
-    if ($('cfAdult')) cf.adult = $('cfAdult').checked;
   }
   function startWorld() {
     S = E.create(JSON.parse(JSON.stringify(cf)), conv, MODE);

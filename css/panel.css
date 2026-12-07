@@ -113,6 +113,7 @@ h4 small{color:var(--dim);font-weight:400}
 .btn{background:var(--pane2);border:1px solid var(--line);border-radius:8px;padding:6px 16px}
 .btn.pri{background:#2f6b57;border-color:var(--jade)}
 .btn:disabled{opacity:.4;cursor:default}
+.btn.sm{padding:1px 10px;font-size:12px;margin-left:6px;vertical-align:middle}
 .rootbox{text-align:center;padding:14px;border:1px dashed var(--gold);border-radius:10px;font-family:var(--serif)}
 .rootbox .big{font-size:27px;color:var(--gold)}
 /* 窄螢幕：單欄＋抽屜 */

@@ -60,7 +60,7 @@ SIM.engine = (function () {
 
   /* ---------- 建立 ---------- */
   function create(form, conv, mode) {
-    var adult = mode === 'adult' && !!form.adult;
+    var adult = mode === 'adult'; /* R18 卡一律成人向；全年齡卡一律不開 */
     var pack = P().fallback(form, adult);
     var s = {
       ver: 1, mode: mode || 'all', adult: adult, phase: 'setup', conv: conv || '', created: Date.now(),

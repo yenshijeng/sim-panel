@@ -1,7 +1,7 @@
 (function(){
-/* 自訂世界模擬器面板 載入器 v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
+/* 自訂世界模擬器面板 載入器 v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
-var MODE='all';
+var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1',BRK='sim.brief.v1',BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -97,10 +97,11 @@ function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||
 function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';var v=o.filter(function(x){var el=x.subTree&&x.subTree.el;return el&&el.isConnected&&(!el.getClientRects||el.nodeType!==1||el.getClientRects().length>0)});var id=String((v[v.length-1]||o[o.length-1]).props.conversationId);if(id)window.__simVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__simNetHook)return;window.__simNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__simVueLast||'';window.__simNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__simu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__simu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
 function convId(){var v=convVue(),n=window.__simNet;if(n&&n.id&&n.vue===v)return n.id;return v}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
+var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
+else if(d.t==='open')setOpen(true);
 else if(d.t==='brief'){brief={conv:d.conv||'',data:d.data||null};ls(BRK,JSON.stringify(brief));bcard()}
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
 else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(d.pool)?d.pool:[],lk:Array.isArray(d.lk)?d.lk:[],mx:d.mx|0||6}}
@@ -114,7 +115,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.SIMP={ver:'0.1',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.2',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;

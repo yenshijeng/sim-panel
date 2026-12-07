@@ -43,8 +43,8 @@ t('全年齡卡：即使表單勾成人，也不啟用', function () {
   var s = fresh('all', true); assert.strictEqual(s.adult, false); assert.strictEqual(s.pack.adultStats.length, 0);
   assert.strictEqual(s.npcs['艾莉卡'].st.lust, undefined);
 });
-t('R18 卡勾選：成人數值寫入 NPC', function () {
-  var s = fresh('adult', true); assert.strictEqual(s.adult, true); assert.strictEqual(s.npcs['艾莉卡'].st.lust, 32);
+t('R18 卡一律成人向（不需勾選）：成人數值寫入 NPC', function () {
+  var s = fresh('adult', false); assert.strictEqual(s.adult, true); assert.strictEqual(s.npcs['艾莉卡'].st.lust, 32);
 });
 t('commitDraft：初始值、時間、在場、物品', function () {
   var s = fresh('all', false);

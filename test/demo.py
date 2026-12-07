@@ -23,9 +23,12 @@ def run(mode, w, h, tag):
         pg.fill('#cfName', '齊格飛')
         pg.fill('#cfCore', '銀河英雄傳說，萊因哈特崛起前的帝國')
         pg.click('#cfTraits [data-t="關係網絡複雜"]')
-        adult_box = pg.query_selector('#cfAdult')
-        assert (adult_box is not None) == (mode == 'adult'), '成人選項只在 R18 卡顯示'
-        if adult_box: pg.check('#cfAdult')
+        assert pg.query_selector('#cfAdult') is None, '成人選項勾選框已移除'
+        pg.click('#cfAll')
+        assert pg.eval_on_selector_all('#cfTraits .on', 'e => e.length') == 9, '一鍵全選'
+        pg.click('#cfAll')
+        assert pg.eval_on_selector_all('#cfTraits .on', 'e => e.length') == 0, '全部取消'
+        pg.click('#cfTraits [data-t="關係網絡複雜"]')
         pg.screenshot(path=f'{shots}/{tag}_1_form.png')
         pg.click('#cfGo')
         pg.wait_for_selector('#cwGo', timeout=8000)

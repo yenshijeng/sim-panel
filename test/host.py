@@ -7,7 +7,8 @@ class Q(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8766), functools.partial(Q, directory=repo))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 rules = json.load(open(repo + '/loader/rules_adult.json'))
-code = re.search(r'id="sim-src">([\s\S]*)</script>', rules[0]['replace']).group(1)
+assert 'loader/loader.js' in rules[0]['replace'] and "SIM_MODE='adult'" in rules[0]['replace']
+code = "window.SIM_MODE='adult';" + open(repo + '/loader/loader.js', encoding='utf-8').read()
 code = code.replace("https://yenshijeng.github.io/sim-panel/?mode='+MODE", "http://127.0.0.1:8766/index.html?mode='+MODE")
 assert '127.0.0.1' in code
 world = open(repo + '/test/world.json', encoding='utf-8').read()
@@ -18,7 +19,9 @@ with sync_playwright() as p:
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'net::' not in m.text and 'Failed to load' not in m.text else None)
     pg.add_init_script('window.WORLD_JSON=' + json.dumps(world))
     pg.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg.evaluate("() => localStorage.setItem('sim.embed.ui.v1', 'min')")  # 上次縮小過
     pg.evaluate("c => { window.WORLD_JSON = window.WORLD_JSON; (0,eval)(c) }", code)
+    pg.wait_for_function("() => { var r = document.getElementById('sim-root'); return r && r.className === ''; }", timeout=8000)  # 新對話自動打開
     fr = None
     for _ in range(40):
         pg.wait_for_timeout(250)
@@ -28,7 +31,6 @@ with sync_playwright() as p:
                 fr.wait_for_selector('#cfName', timeout=500); break
             except Exception: pass
     assert fr, '面板 iframe 沒載入'
-    fr.wait_for_selector('#cfAdult', state='attached', timeout=6000)
     fr.fill('#cfName', '齊格飛'); fr.fill('#cfCore', '銀河英雄傳說'); fr.click('#cfGo')
     fr.wait_for_selector('#cwGo', timeout=10000)
     sent0 = pg.evaluate('window.SENT')
