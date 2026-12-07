@@ -7,6 +7,15 @@ SIM.ART = {
   portrait: 'single person, upper body portrait, facing viewer, simple blurred background',
   item: 'single object, game item icon, centered, dark plain background'
 };
+/* 全年齡卡：外觀描述裡的裸露字眼一律拿掉，改補「穿著整齊」（沿用修仙大世界的過濾規則） */
+SIM.ART.nude = /\b(completely |fully |half[- ]?|semi[- ]?|partially )?(nude|nudity|naked|unclothed|undressed|topless|bottomless|shirtless|nsfw)\b|\b(bare|exposed|visible|uncovered) (breasts?|chest|nipples?|body|skin|torso|buttocks|butt|genitals?)\b|\b(breasts?|nipples?|genitals?|buttocks) (exposed|visible|bare|uncovered)\b|\b(nipples?|areolae?|genitals?|pubic( hair)?|vulva|penis|vagina)\b|\b(see[- ]?through|transparent|sheer)\b(?= (silk|gauze|fabric|cloth|clothes|clothing|dress|robes?|gown|veil|garment|top|blouse|shirt|skirt))|\b(wearing nothing|without (any )?cloth(es|ing)|no cloth(es|ing)|clothes (off|removed)|robe (slipping|falling) off\w*( (her|his|the) shoulders?)?)\b|全裸|半裸|赤裸|赤身裸體|赤身|裸體|裸露|裸身|裸|露點|露胸|露乳|乳頭|乳暈|下體|私處|一絲不掛|脫光|不穿衣服?|沒穿衣服|透明|透視|半透/gi;
+SIM.ART.clean = function (t, item) {
+  t = String(t || ''); SIM.ART.nude.lastIndex = 0;
+  if (!SIM.ART.nude.test(t)) return t;
+  SIM.ART.nude.lastIndex = 0;
+  t = t.replace(SIM.ART.nude, '').replace(/\s*,(\s*,)+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[\s,，、]+|[\s,，、]+$/g, '');
+  return item ? t : (t ? t + ', ' : '') + 'fully clothed, modest clothing covering the body';
+};
 SIM.img = (function () {
   var GAP = 3000, TIMEOUT = 300000, MAXTRY = 3, MAXLIMIT = 200, VER = 2;
   var q = [], busy = false, last = 0, onDone = null;
@@ -18,19 +27,21 @@ SIM.img = (function () {
   /* 依存檔找出需要配圖的對象，加入排隊 */
   function sync(S) {
     if (!S || !S.opt || S.opt.art === false || S.phase !== 'play') return;
-    var p = S.player, style = S.pack.art || '';
+    /* 成人版不過濾；全年齡版畫風、外觀都過濾 */
+    var cl = S.adult ? function (t) { return t || ''; } : SIM.ART.clean;
+    var p = S.player, style = cl(S.pack.art || '', 1);
     if (p.look_en) {
-      var pr = [style, SIM.ART.base, SIM.ART.portrait, (p.gender === '女' ? 'woman' : p.gender === '男' ? 'man' : 'person') + ', ' + p.look_en].filter(Boolean).join(', ');
+      var pr = [style, SIM.ART.base, SIM.ART.portrait, (p.gender === '女' ? 'woman' : p.gender === '男' ? 'man' : 'person') + ', ' + cl(p.look_en)].filter(Boolean).join(', ');
       need(p, 'img', url(pr, 512, 768, hash(p.name)), 'player', 384);
     }
     Object.keys(S.npcs).forEach(function (n) {
       var v = S.npcs[n]; if (!v.look) return;
-      var pr = [style, SIM.ART.base, SIM.ART.portrait, v.look].filter(Boolean).join(', ');
+      var pr = [style, SIM.ART.base, SIM.ART.portrait, cl(v.look)].filter(Boolean).join(', ');
       need(v, 'img', url(pr, 512, 768, hash(n)), 'npc:' + n, 384);
     });
     S.items.forEach(function (it) {
       if (!it.look) return;
-      var pr = [style, SIM.ART.base, SIM.ART.item, it.look].filter(Boolean).join(', ');
+      var pr = [style, SIM.ART.base, SIM.ART.item, cl(it.look, 1)].filter(Boolean).join(', ');
       need(it, 'img', url(pr, 384, 384, hash(it.name)), 'item:' + it.name, 192);
     });
     pump();
