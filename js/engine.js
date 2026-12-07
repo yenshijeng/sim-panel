@@ -12,6 +12,7 @@ SIM.engine = (function () {
     var t = s.time, era = s.pack.calendar.era;
     return (era ? era : '') + t.y + '年' + t.m + '月' + t.d + '日 ' + pad(t.hh) + ':' + pad(t.mm);
   }
+  function absMin(t) { return (((t.y * 12 + t.m) * 31 + t.d) * 24 + t.hh) * 60 + t.mm; }
   function stamp(s) { var t = s.time; return (s.pack.calendar.era || '') + t.y + '年' + t.m + '月' + t.d + '日'; }
   function log(s, text) { s.log.push({ t: stamp(s), s: text }); if (s.log.length > 200) s.log = s.log.slice(-200); }
   var DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -110,13 +111,7 @@ SIM.engine = (function () {
     s.time = { y: Math.round(num(t.y, s.pack.calendar.start || 1)), m: clamp(Math.round(num(t.m, 1)), 1, 12), d: clamp(Math.round(num(t.d, 1)), 1, 31), hh: clamp(Math.round(num(t.hh, 8)), 0, 23), mm: clamp(Math.round(num(t.mm, 0)), 0, 59) };
     (d.npcs || []).forEach(function (n) { applyNpc(s, n, true); });
     /* 在場：明寫 here 為準；沒寫就比對位置（開局地點最後一段和人物位置有共同的兩字詞） */
-    var segs = function (t) { return String(t || '').split(/[·・，,、\s()（）\/｜|-]+/).filter(Boolean); };
-    var bi = function (t) { var o = {}; for (var i = 0; i + 1 < t.length; i++) o[t.substr(i, 2)] = 1; return o; };
-    var plSegs = segs(s.place), plLast = plSegs[plSegs.length - 1] || '', plBi = bi(plSegs.length > 1 ? plSegs.slice(1).join('') : plLast);
-    var near = function (w) {
-      if (!w || !s.place) return true;
-      return segs(w).some(function (x) { return Object.keys(bi(x)).some(function (b) { return plBi[b]; }); });
-    };
+    var near = function (w) { return nearPlace(s, w); };
     var cand = (d.npcs || []).filter(function (n) { return n && n.name; });
     s.scene = cand.filter(function (n) { return n.here === true || (n.here !== false && near(n.where)); })
       .map(function (n) { return str(n.name, 12); }).slice(0, 4);
@@ -126,6 +121,21 @@ SIM.engine = (function () {
     delete s.draft;
     log(s, '踏入「' + s.pack.name + '」。');
     return s;
+  }
+
+  /* 位置比對：地點分段（多段時去掉第一段大地名）與人物位置有共同的兩字詞 */
+  function segs(t) { return String(t || '').split(/[·・，,、\s()（）\/｜|\-—–]+/).filter(Boolean); }
+  function bigr(t) { var o = {}; for (var i = 0; i + 1 < t.length; i++) o[t.substr(i, 2)] = 1; return o; }
+  function nearPlace(s, w) {
+    if (!w || !s.place) return true;
+    var ps = segs(s.place), pb = bigr(ps.length > 1 ? ps.slice(1).join('') : (ps[0] || ''));
+    return segs(w).some(function (x) { return Object.keys(bigr(x)).some(function (b) { return pb[b]; }); });
+  }
+  /* 關係名稱不在清單裡就補進去（上限 10 個） */
+  function relOk(s, r) {
+    r = str(r, 10); if (!r) return '';
+    if (s.pack.rels.indexOf(r) < 0) { if (s.pack.rels.length >= 10) return ''; s.pack.rels.push(r); }
+    return r;
   }
 
   /* ---------- 死亡 ---------- */
@@ -165,12 +175,18 @@ SIM.engine = (function () {
   function applyNpc(s, e, quiet) {
     var p = npc(s, e.name, quiet); if (!p) return null;
     ['who', 'where', 'desc'].forEach(function (k) { if (e[k]) p[k] = str(e[k], 60); });
-    if (e.next || e.plan) p.next = str(e.next || e.plan, 80);
+    if (e.next || e.plan) {
+      p.next = str(e.next || e.plan, 80);
+      /* 計畫開頭寫了時刻（16:05）就記下到期時間；比現在早就算隔天 */
+      var mt = /^\s*(\d{1,2})[:：](\d{2})/.exec(p.next), now = s.time ? absMin(s.time) : 0;
+      if (mt && s.time) { var due = now - s.time.hh * 60 - s.time.mm + (+mt[1]) * 60 + (+mt[2]); if (due < now - 5) due += 1440; p.due = due; }
+      else delete p.due;
+    }
     if (e.age) p.age = str(e.age, 8);
     if (e.sex === '男' || e.sex === '女') p.sex = e.sex;
     if (e.look) p.look = str(e.look, 240);
     if (e.gone) p.gone = str(e.gone, 20);
-    if (e.rel && s.pack.rels.indexOf(e.rel) >= 0) p.rel = e.rel;
+    if (e.rel) { var rr = relOk(s, e.rel); if (rr) p.rel = rr; }
     if (e.st && typeof e.st === 'object') P().allNpcStats(s.pack).forEach(function (d) { if (e.st[d.key] != null) p.st[d.key] = clamp(num(e.st[d.key]), d.min, d.max); });
     s.seq = (s.seq || 0) + 1; p.upd = s.seq;
     return p;
@@ -234,6 +250,7 @@ SIM.engine = (function () {
           if (e.name && !s.player.skills.some(function (k) { return k.name === e.name; })) s.pending.push({ kind: 'skill', e: e });
           break;
         case 'npc':
+          e._new = !s.npcs[str(e.name, 12)];
           applyNpc(s, e);
           break;
         case 'nstat':
@@ -250,7 +267,7 @@ SIM.engine = (function () {
           s.scene = names.slice(0, 4);
           break;
         case 'rel':
-          var r2 = npc(s, e.name); if (!r2 || s.pack.rels.indexOf(e.rel) < 0) break;
+          var r2 = npc(s, e.name); if (!r2) break; e.rel = relOk(s, e.rel); if (!e.rel) break;
           if (r2.rel !== e.rel) { r2.rel = e.rel; notes.push(e.name + '：' + e.rel); log(s, '與' + e.name + '的關係變為「' + e.rel + '」。'); }
           break;
         case 'rep':
@@ -280,6 +297,18 @@ SIM.engine = (function () {
         default: skipped++; log(s, '（不認識的事件 ' + t + '，略過）');
       }
     });
+    /* 沒有 scene 事件時，用人物事件推算在場：here 明寫為準；位置寫到別處就離場 */
+    if (!(events || []).some(function (e) { return e && e.type === 'scene'; })) {
+      (events || []).forEach(function (e) {
+        if (!e || e.type !== 'npc' || !e.name) return;
+        var nm = str(e.name, 12), i = s.scene.indexOf(nm), p = s.npcs[nm];
+        if (!p) return;
+        var on = p.gone ? false : e.here === true ? true : e.here === false ? false : e.where ? nearPlace(s, e.where) : (e._new ? true : null);
+        if (on === false && i >= 0) s.scene.splice(i, 1);
+        else if (on === true && i < 0 && (e.here === true || e._new) && s.scene.length < 4) s.scene.push(nm);
+        delete e._new;
+      });
+    }
     var msg = notes.slice(0, 4).join('、');
     if (s.pending.length) msg += (msg ? '；' : '') + '有 ' + s.pending.length + ' 樣東西待收下';
     if (s.dead) msg = '角色死亡';
@@ -315,7 +344,7 @@ SIM.engine = (function () {
     /* 不在場：最近更新的 8 位，只附位置與下一步 */
     var rec = Object.keys(s.npcs).filter(function (n) { return !s.npcs[n].gone && here.indexOf(n) < 0; })
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
-      .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.next ? '；' + v.next : ''); });
+      .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.next ? '；' + v.next : '') + (v.due && absMin(s.time) > v.due ? '（時間已過，這回合交代結果並更新）' : ''); });
     if (rec.length) o['人物動向'] = rec;
     if (s.adult) o['成人選項'] = '開';
     if (s.dead) o['狀態'] = '已死亡';

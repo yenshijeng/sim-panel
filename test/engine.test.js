@@ -153,4 +153,23 @@ t('物件提早收尾＋重複 key（DS 4.1F）：合併而不是覆蓋', functi
 t('資源單次上限不超過初始值（或100）的 5 倍', function () {
   var r = PK.normalize({ res: [{ key: 'm', name: '錢', init: 800, cap: 50000 }] }, false).pack; assert.strictEqual(r.res[0].cap, 4000);
 });
+t('關係名稱不在清單就補進去（上限 10）', function () {
+  var s = fresh('all', false); E.apply(s, [{ type: 'npc', name: '芮娜', rel: '上司' }]);
+  assert.strictEqual(s.npcs['芮娜'].rel, '上司'); assert.ok(s.pack.rels.indexOf('上司') >= 0);
+  E.apply(s, [{ type: 'rel', name: '奧托', rel: '宿敵' }]); assert.strictEqual(s.npcs['奧托'].rel, '宿敵');
+});
+t('沒有 scene 事件時：位置寫到別處就離場、新人物在同地點就進場', function () {
+  var s = fresh('all', false); s.place = '未標記浮島——傾倒石柱群'; s.scene = ['艾莉卡', '奧托'];
+  E.apply(s, [{ type: 'npc', name: '奧托', where: '未標記浮島的迫降坡地', next: '拆桅杆' }, { type: 'npc', name: '提燈人', where: '石柱群旁的石階' }]);
+  assert.deepStrictEqual(s.scene, ['艾莉卡', '提燈人']);
+  E.apply(s, [{ type: 'npc', name: '提燈人', where: '坡地' }, { type: 'scene', names: ['艾莉卡', '提燈人'] }]);
+  assert.deepStrictEqual(s.scene, ['艾莉卡', '提燈人'], '有 scene 事件就以它為準');
+});
+t('人物計畫寫了時刻，時間過了要在人物動向標出來', function () {
+  var s = fresh('all', false); s.scene = [];
+  E.apply(s, [{ type: 'npc', name: '奧托', where: '軍務省', next: '10:10 交報告' }]);
+  assert.ok(!/時間已過/.test(JSON.stringify(E.compact(s))));
+  E.apply(s, [{ type: 'time', add: '30分' }]);
+  assert.ok(/奧托＠軍務省；10:10 交報告（時間已過/.test(JSON.stringify(E.compact(s))));
+});
 console.log('\n全部通過：' + n + ' 項');

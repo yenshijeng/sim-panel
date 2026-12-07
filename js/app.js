@@ -13,7 +13,7 @@
   function post(m) { if (DEMO) return demoHandle(m); try { parent.postMessage(Object.assign({ lt: 1 }, m), '*'); } catch (e) {} }
   window.addEventListener('message', function (e) {
     var d = e.data; if (!d || d.lt !== 1) return;
-    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); }
+    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
     else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '');
     else if (d.t === 'events') onEvents(d);
@@ -134,6 +134,19 @@
     var s = Math.floor((Date.now() - setBusy.t0) / 1000);
     $('busyT').textContent = (s < 20 ? 'AI 回覆中… ' : s < 60 ? '回應較慢，仍在等待… ' : '等很久了，可能卡住（可重新整理確認）… ') + s + ' 秒';
   }, 1000);
+
+  /* 時空列換了地點但 AI 忘了寫 go：照時空列校正地點 */
+  function stPlace() {
+    if (!S || S.phase !== 'play' || S.dead) return;
+    var last = null;
+    for (var i = hist.length - 1; i >= 0; i--) if (hist[i].r === 'a') { last = hist[i]; break; }
+    var st = last && (last.b || []).filter(function (b) { return b.k === 'st'; })[0];
+    if (!st || st.t === S.lastSt) return;
+    S.lastSt = st.t;
+    var m = /[｜|]\s*(.+)$/.exec(st.t), pl = m && m[1].trim().slice(0, 30);
+    if (pl && pl !== S.place) { S.place = pl; }
+    save(); render(); post({ t: 'brief', data: E.brief(S), conv: conv }); arm();
+  }
 
   /* ---------- 劇情串流 ---------- */
   function npcOf(name) {
