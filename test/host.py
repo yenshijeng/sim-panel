@@ -53,6 +53,14 @@ with sync_playwright() as p:
     pg.screenshot(path='/home/claude/shots/host_card.png')
     pg.click('.sc-x'); pg.wait_for_timeout(300)
     assert pg.is_visible('.sim-tog') and not pg.is_visible('.sim-card')
+    # 站內換到另一張卡：舊載入器要收掉，並重跑新卡的載入片段；精簡狀態卡不能帶到別張卡
+    pg.evaluate("""() => { var d = document.createElement('div'); d.innerHTML = '<span>x</span><img src="data:," style="display:none" onerror="this.onerror=null;window.SIM_MODE=\\'all\\';if(!window.SIMP&&!document.getElementById(\\'sim-ld\\')){window.__rearmed=(window.__rearmed||0)+1}">'; document.body.appendChild(d);
+      var s = document.createElement('script'); s.id = 'sim-ld'; document.head.appendChild(s);
+      history.replaceState(null, '', location.pathname + '?roleId=other-role'); }""")
+    pg.wait_for_timeout(3500)
+    assert pg.evaluate('!window.SIMP && !document.getElementById("sim-root") && !document.getElementById("sim-ld")'), '換卡後舊載入器沒收掉'
+    assert pg.evaluate('window.__rearmed') == 1, '換卡後沒重跑新卡的載入片段：' + str(pg.evaluate('window.__rearmed'))
+    assert pg.evaluate("JSON.parse(localStorage.getItem('sim.brief.v2.adult')).role") == 'test-role'
     # 瀏覽器封鎖第三方儲存：面板 iframe 裡 IndexedDB 與 localStorage 都不能用（玩家截圖「這個對話還沒有角色」）
     pg2 = b.new_page(viewport={'width': 1366, 'height': 820})
     pg2.on('pageerror', lambda e: errs.append(str(e)))

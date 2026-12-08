@@ -26,7 +26,7 @@
   function key() { return 'conv:' + (conv || 'none'); }
   function save() {
     if (!S) return;
-    ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, world: S.pack.name, at: Date.now() });
+    ST.set(key(), S); ST.set('last.' + MODE, { conv: conv, mode: MODE, name: S.player.name, world: S.pack.name, at: Date.now() });
     arm();
     post({ t: 'brief', data: E.brief(S), conv: conv });
     bak();
@@ -407,7 +407,7 @@
     };
   }
   function openNoSave() {
-    ST.get('last').then(function (last) {
+    ST.get('last.' + MODE).then(function (last) {
       modal('<h3>這個對話還沒有角色</h3><p>這是已經開始的對話，但面板裡沒有它的存檔。</p>' +
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + (last.world ? '（' + esc(last.world) + '）' : '') + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新建立世界</button></p>');

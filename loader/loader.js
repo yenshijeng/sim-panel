@@ -2,7 +2,7 @@
 /* 萬界面板模擬器 載入器 v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
 var MODE=window.SIM_MODE==='adult'?'adult':'all';
-var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1',BRK='sim.brief.v1',BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
+var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1.'+MODE,BRK='sim.brief.v2.'+MODE,BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 /* 存檔備份（面板的儲存空間被瀏覽器封鎖時用）：依對話 ID 存，最多 12 個，滿了丟最舊的 */
@@ -31,7 +31,7 @@ function inputEl(){var a=[].slice.call(document.querySelectorAll('textarea.uni-t
 var brief=null,bOpen=lg(BUIK)!=='off';try{brief=JSON.parse(lg(BRK)||'null')}catch(e){brief=null}
 function besc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function bcard(){if(!root)return;var c=root.querySelector('.sim-card'),tg=root.querySelector('.sim-tog');
-var d=brief&&brief.data,cv=(stick&&stick.id)||convId(),ok=!!d&&!open&&(!brief.conv||!cv||brief.conv===cv);
+var d=brief&&brief.data,cv=(stick&&stick.id)||convId(),ok=!!d&&!open&&!!cv&&brief.conv===cv&&(!brief.role||brief.role===ROLE);
 if(!ok){if(c)c.style.display='none';if(tg)tg.style.display='none';return}
 if(!bOpen){if(c)c.style.display='none';if(tg){tg.style.display='block'}return}
 if(tg)tg.style.display='none';
@@ -122,13 +122,17 @@ function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.content
 if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
-else if(d.t==='brief'){brief={conv:d.conv||'',data:d.data||null};ls(BRK,JSON.stringify(brief));bcard()}
+else if(d.t==='brief'){brief={conv:d.conv||'',role:ROLE||'',data:d.data||null};ls(BRK,JSON.stringify(brief));bcard()}
 else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
 else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(d.pool)?d.pool:[],lk:Array.isArray(d.lk)?d.lk:[],mx:d.mx|0||6}}
 else if(d.t==='ingested'){delete wait[d.id];if(d.status==='later')return;mark(d.id)}}
 window.addEventListener('message',onMsg);
-function dispose(){if(gone)return;gone=true;clearInterval(timer);window.removeEventListener('message',onMsg);armed=null;try{if(L0&&L0.beforeSend)L0.beforeSend(null)}catch(e){}try{root&&root.remove()}catch(e){}if(window.SIMP&&window.SIMP.dispose===dispose)delete window.SIMP}
+/* 站內換到另一張卡：新卡的載入片段在舊載入器還在時就跑過了（看到 SIMP 就跳過），這裡幫它重跑一次 */
+function rearm(){var n=0,t=setInterval(function(){if(window.SIMP||++n>40){clearInterval(t);return}
+var im=[].slice.call(document.querySelectorAll('img[onerror*="SIM_MODE"]')).filter(function(i){var p=i.parentElement;return i.isConnected&&p&&p.getClientRects().length>0});
+if(!im.length)return;clearInterval(t);var i=im[im.length-1],h=i.getAttribute('onerror');i.removeAttribute('onerror');i.setAttribute('onerror',h);i.src='data:,'+Date.now()},500)}
+function dispose(){if(gone)return;gone=true;try{var ld=document.getElementById('sim-ld');if(ld)ld.remove()}catch(e){}clearInterval(timer);window.removeEventListener('message',onMsg);armed=null;try{if(L0&&L0.beforeSend)L0.beforeSend(null)}catch(e){}try{root&&root.remove()}catch(e){}if(window.SIMP&&window.SIMP.dispose===dispose)delete window.SIMP}
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
 root=document.createElement('div');root.id='sim-root';
 root.innerHTML='<div class="sim-card" style="display:none"></div><button class="sim-tog" data-b="on" style="display:none">狀態 ▴</button><button class="sim-fab" data-a="open"></button>';
@@ -136,7 +140,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.SIMP={ver:'0.6',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.7',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
@@ -145,7 +149,7 @@ if(typeof luna.on==='function')luna.on('dispose',dispose);
 if(typeof luna.on==='function')try{luna.on('conversation:switch',function(){stick=null;cvLast=null;histSig='';setTimeout(function(){convWatch(true);histScan()},600)})}catch(e){}
 if(typeof luna.on==='function')luna.on('message:done',function(){wOff();setTimeout(function(){try{scan();histScan()}catch(e){}},300)})}}catch(e){}
 function thinking(){try{var L=document.querySelectorAll('uni-text span');for(var i=L.length-1;i>=0;i--){if((L[i].textContent||'').trim()==='思考'+'中')return true}}catch(e){}return false}
-timer=setInterval(function(){try{var r=new window.URL(location.href).searchParams.get('roleId');if(r&&ROLE&&r!==ROLE){dispose();return}
+timer=setInterval(function(){try{var r=new window.URL(location.href).searchParams.get('roleId');if(r&&ROLE&&r!==ROLE){dispose();rearm();return}
 if(!r){if(!away){away=true;if(root)root.style.display='none'}return}
 if(away){away=false;cvLast=null;histSig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
