@@ -5,6 +5,11 @@ var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1',BRK='sim.brief.v1',BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+/* 存檔備份（面板的儲存空間被瀏覽器封鎖時用）：依對話 ID 存，最多 12 個，滿了丟最舊的 */
+var BAK='sim.bak.v1.'+MODE;function bakAll(){try{return JSON.parse(lg(BAK)||'{}')||{}}catch(e){return {}}}
+function bakGet(id){var a=bakAll(),b=id&&a[id];return b&&b.code||''}
+function bakPut(id,code){if(!id)return;var a=bakAll();if(!code){if(a[id]){delete a[id];try{localStorage.setItem(BAK,JSON.stringify(a))}catch(e){}}return}a[id]={at:Date.now(),code:code};var ks=Object.keys(a).sort(function(x,y){return a[y].at-a[x].at});while(ks.length>12)delete a[ks.pop()];
+for(var n=0;n<12;n++){try{localStorage.setItem(BAK,JSON.stringify(a));return}catch(e){ks=Object.keys(a).sort(function(x,y){return a[y].at-a[x].at});if(ks.length<=1)return;delete a[ks.pop()]}}}
 function djb(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
 var waiting=false,wStart=0,gseen=0,ROLE=new window.URL(location.href).searchParams.get('roleId'),L0=window.luna,timer=null,gone=false,away=false,seen={},order=[],open=lg(UIK)!=='min',frame=null,root=null,histSig='',ready=false,wait={},armed=null;
 try{order=JSON.parse(lg(SEEN)||'[]')}catch(e){order=[]}
@@ -106,12 +111,13 @@ if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 /* 同一段對話繼續往下（開頭相同、訊息只增不減）就當作 ID 誤判，沿用原本的對話 */
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
+var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
 else if(d.t==='brief'){brief={conv:d.conv||'',data:d.data||null};ls(BRK,JSON.stringify(brief));bcard()}
+else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
 else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(d.pool)?d.pool:[],lk:Array.isArray(d.lk)?d.lk:[],mx:d.mx|0||6}}
 else if(d.t==='ingested'){delete wait[d.id];if(d.status==='later')return;mark(d.id)}}
@@ -124,7 +130,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.SIMP={ver:'0.4',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.5',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;

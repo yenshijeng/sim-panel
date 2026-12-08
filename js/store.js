@@ -2,6 +2,9 @@
 window.SIM = window.SIM || {};
 SIM.store = (function () {
   var DB = 'lt-store', OS = 'kv', GAME = 'sim', dbp = null;
+  /* 記憶體快取：瀏覽器封鎖第三方儲存時（IndexedDB 與 localStorage 都不能用），同一頁面內仍不會掉存檔 */
+  var mem = {};
+  function cp(v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }
   function open() {
     if (dbp) return dbp;
     dbp = new Promise(function (res, rej) {
@@ -18,6 +21,7 @@ SIM.store = (function () {
   function lsGet(key) { try { var t = localStorage.getItem(k(key)); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
   function lsSet(key, v) { try { localStorage.setItem(k(key), JSON.stringify(v)); } catch (e) {} }
   function get(key) {
+    if (Object.prototype.hasOwnProperty.call(mem, key)) return Promise.resolve(cp(mem[key]));
     return open().then(function (db) {
       return new Promise(function (res) {
         var q = db.transaction(OS, 'readonly').objectStore(OS).get(k(key));
@@ -27,6 +31,7 @@ SIM.store = (function () {
     }).catch(function () { return lsGet(key); });
   }
   function set(key, v) {
+    mem[key] = cp(v);
     return open().then(function (db) {
       return new Promise(function (res) {
         var tx = db.transaction(OS, 'readwrite');
@@ -37,6 +42,7 @@ SIM.store = (function () {
     }).catch(function () { lsSet(key, v); return false; });
   }
   function del(key) {
+    delete mem[key];
     return open().then(function (db) {
       return new Promise(function (res) {
         var tx = db.transaction(OS, 'readwrite');
@@ -46,9 +52,27 @@ SIM.store = (function () {
       });
     }).catch(function () { try { localStorage.removeItem(k(key)); } catch (e) {} return false; });
   }
+  /* 檢查儲存空間能不能用：IndexedDB 或 localStorage 任一可寫入讀回即可 */
+  var okp = null;
+  function probe() {
+    if (okp) return okp;
+    var t = String(Date.now());
+    okp = open().then(function (db) {
+      return new Promise(function (res) {
+        try {
+          var tx = db.transaction(OS, 'readwrite'); tx.objectStore(OS).put(t, k('_probe'));
+          tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); };
+        } catch (e) { res(false); }
+      });
+    }).catch(function () { return false; }).then(function (ok) {
+      if (ok) return true;
+      try { localStorage.setItem(k('_probe'), t); return localStorage.getItem(k('_probe')) === t; } catch (e) { return false; }
+    });
+    return okp;
+  }
   /* 匯出碼：JSON → UTF-8 → base64 */
   /* 匯出時拿掉圖片資料（匯入後會重新排隊畫圖），存檔碼才不會太長 */
   function exportCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj, function (k, v) { return k === 'data' || k === 'prev' ? undefined : v; })))); }
   function importCode(code) { return JSON.parse(decodeURIComponent(escape(atob(String(code).trim())))); }
-  return { get: get, set: set, del: del, exportCode: exportCode, importCode: importCode };
+  return { get: get, set: set, del: del, probe: probe, exportCode: exportCode, importCode: importCode };
 })();

@@ -16,7 +16,7 @@
     var d = e.data; if (!d || d.lt !== 1) return;
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
-    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '');
+    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '');
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
@@ -29,8 +29,20 @@
     ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, world: S.pack.name, at: Date.now() });
     arm();
     post({ t: 'brief', data: E.brief(S), conv: conv });
+    bak();
     if (SIM.img) SIM.img.sync(S);
   }
+  /* 備份到 LunaTalk 頁面（載入器那邊的 localStorage）：瀏覽器封鎖第三方儲存時，重新整理後還能讀回。圖片不備份，讀回後重畫 */
+  var bakT = 0;
+  function bak() {
+    clearTimeout(bakT);
+    bakT = setTimeout(function () { if (!S || !conv) return; try { post({ t: 'bak', conv: conv, code: ST.exportCode(S) }); } catch (e) {} }, 800);
+  }
+  var noStoreWarned = false;
+  ST.probe().then(function (ok) {
+    if (ok || noStoreWarned) return; noStoreWarned = true;
+    setTimeout(function () { toast('瀏覽器封鎖了面板儲存，存檔改備份在 LunaTalk 頁面；重要進度請另外匯出存檔碼'); }, 1500);
+  });
   SIM.img.onDone(function () { if (!S) return; ST.set(key(), S); render(); renderStream(); updArt(); });
   function updArt() { var n = SIM.img.pending(); $('tArt').hidden = !n; $('tArt').textContent = '🎨 畫圖中 ' + n; }
   setInterval(updArt, 3000);
@@ -52,9 +64,14 @@
   function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); arm(); }
 
   /* run：同一個對話「重新開始」後，開場白前一則訊息的雜湊 */
-  function onConv(id, u, run) {
+  function onConv(id, u, run, bakCode) {
+    var same = !!S && id === conv, mine = S;
     conv = id; userCnt = u; curRun = run || '';
     ST.get(key()).then(function (s) {
+      /* 儲存空間讀不到，但面板手上就是這個對話的角色：照用，不要清掉 */
+      if (!s && same && S === mine) { s = JSON.parse(JSON.stringify(S)); ST.set(key(), s); }
+      /* 再不行就用 LunaTalk 頁面裡的備份 */
+      if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player && b.pack) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
       if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
         s = null; ST.del(key());
@@ -386,7 +403,7 @@
     };
     $('mReset').onclick = function () {
       if (!confirm('確定刪除這個對話的角色？')) return;
-      ST.del(key()); S = null; render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
     };
   }
   function openNoSave() {
@@ -639,7 +656,7 @@
     $('endFix').onclick = function () { closeModal(); S.hurt = S.pack.hurt[S.pack.hurt.length - 1]; S.dead = false; openEdit(); };
     $('endNew').onclick = function () {
       if (!confirm('刪除這個角色？建議另開新對話再建立世界。')) return;
-      ST.del(key()); S = null; closeModal(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; closeModal(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); openCreate();
     };
   }
 

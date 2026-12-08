@@ -53,6 +53,38 @@ with sync_playwright() as p:
     pg.screenshot(path='/home/claude/shots/host_card.png')
     pg.click('.sc-x'); pg.wait_for_timeout(300)
     assert pg.is_visible('.sim-tog') and not pg.is_visible('.sim-card')
+    # 瀏覽器封鎖第三方儲存：面板 iframe 裡 IndexedDB 與 localStorage 都不能用（玩家截圖「這個對話還沒有角色」）
+    pg2 = b.new_page(viewport={'width': 1366, 'height': 820})
+    pg2.on('pageerror', lambda e: errs.append(str(e)))
+    pg2.add_init_script('window.WORLD_JSON=' + json.dumps(world))
+    pg2.add_init_script("""if (window !== window.top) {
+      Object.defineProperty(window, 'indexedDB', { get: function () { throw new DOMException('blocked', 'SecurityError'); } });
+      Object.defineProperty(window, 'localStorage', { get: function () { throw new DOMException('blocked', 'SecurityError'); } });
+    }""")
+    pg2.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg2.evaluate("() => { localStorage.clear(); window.__simNet = { id: 'conv-B', vue: '' }; }")
+    pg2.evaluate("c => { (0,eval)(c) }", code)
+    pg2.wait_for_function("() => { var r = document.getElementById('sim-root'); return r && r.className === ''; }", timeout=8000)
+    f2 = None
+    for _ in range(40):
+        pg2.wait_for_timeout(250)
+        f2 = next((f for f in pg2.frames if 'index.html' in f.url), None)
+        if f2:
+            try:
+                f2.wait_for_selector('#cfName', timeout=500); break
+            except Exception: pass
+    assert f2, '面板 iframe 沒載入（封鎖儲存）'
+    f2.fill('#cfName', '齊格飛'); f2.fill('#cfCore', '銀河英雄傳說'); f2.click('#cfGo')
+    f2.wait_for_selector('#cwGo', timeout=10000); pg2.wait_for_timeout(2500)
+    mb = f2.query_selector('.m-box'); assert not (mb and mb.is_visible() and '還沒有角色' in mb.inner_text()), '封鎖儲存：建立世界途中存檔不見'
+    f2.click('#cwGo'); pg2.wait_for_timeout(3000)
+    assert '帝國馬克 770' in f2.inner_text('#top'), '封鎖儲存：開局後面板沒有角色'
+    mb = f2.query_selector('.m-box'); assert not (mb and mb.is_visible()), '封鎖儲存：跳出視窗 ' + (mb.inner_text()[:60] if mb else '')
+    assert 'conv-B' in pg2.evaluate("() => localStorage.getItem('sim.bak.v1.adult') || ''"), '沒有備份到 LunaTalk 頁面'
+    # 面板重新載入（記憶體清空）：從頁面備份讀回
+    f2.evaluate('location.reload()'); pg2.wait_for_timeout(5000)
+    f2 = next((f for f in pg2.frames if 'index.html' in f.url), None)
+    assert '帝國馬克 770' in f2.inner_text('#top'), '封鎖儲存：重新載入後沒從備份讀回 ' + f2.inner_text('#top')[:80]
     b.close()
 srv.shutdown()
 print('錯誤：', errs or '無'); print('全部通過' if not errs else '有錯誤')
