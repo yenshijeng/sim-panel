@@ -25,7 +25,7 @@ function inputEl(){var a=[].slice.call(document.querySelectorAll('textarea.uni-t
 var brief=null,bOpen=lg(BUIK)!=='off';try{brief=JSON.parse(lg(BRK)||'null')}catch(e){brief=null}
 function besc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function bcard(){if(!root)return;var c=root.querySelector('.sim-card'),tg=root.querySelector('.sim-tog');
-var d=brief&&brief.data,cv=convId(),ok=!!d&&!open&&(!brief.conv||!cv||brief.conv===cv);
+var d=brief&&brief.data,cv=(stick&&stick.id)||convId(),ok=!!d&&!open&&(!brief.conv||!cv||brief.conv===cv);
 if(!ok){if(c)c.style.display='none';if(tg)tg.style.display='none';return}
 if(!bOpen){if(c)c.style.display='none';if(tg){tg.style.display='block'}return}
 if(tg)tg.style.display='none';
@@ -98,7 +98,15 @@ function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||
 function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';var v=o.filter(function(x){var el=x.subTree&&x.subTree.el;return el&&el.isConnected&&(!el.getClientRects||el.nodeType!==1||el.getClientRects().length>0)});var id=String((v[v.length-1]||o[o.length-1]).props.conversationId);if(id)window.__simVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__simNetHook)return;window.__simNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__simVueLast||'';window.__simNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__simu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__simu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
 function convId(){var v=convVue(),n=window.__simNet;if(n&&n.id&&n.vue===v)return n.id;return v}
-var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
+/* 對話 ID 黏著：平台背景請求偶爾讓偵測到的 ID 跳回舊對話（玩家回報「玩到一半載入舊對話」）。
+   畫面內容（開場白位置＋第一則玩家訊息）沒變時，不接受 ID 變更；內容換了才換對話。 */
+var stick=null;function convFp(w){var us=(w.i>0?w.all.slice(w.i):w.all).filter(isUser);return w.run+'|'+(us.length?djb(userText(us[0]).slice(0,200)):'0')}
+function stickId(id,w,u){var fp=convFp(w);if(!stick||!id){if(id)stick={id:id,fp:fp,u:u};return id}
+if(id===stick.id){stick.fp=fp;stick.u=u;return id}
+/* 同一段對話繼續往下（開頭相同、訊息只增不減）就當作 ID 誤判，沿用原本的對話 */
+if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
+stick={id:id,fp:fp,u:u};return id}
+var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
@@ -116,13 +124,13 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.SIMP={ver:'0.3',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.4',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
 var L=loreAdd(armed,t),out=t+'\n\n'+OPN+JSON.stringify(L.obj)+CLS+armed.tail;send({t:'consumed',lore:L.keys});wOn();return out}catch(e){return t}});
 if(typeof luna.on==='function')luna.on('dispose',dispose);
-if(typeof luna.on==='function')try{luna.on('conversation:switch',function(){cvLast=null;histSig='';setTimeout(function(){convWatch(true);histScan()},600)})}catch(e){}
+if(typeof luna.on==='function')try{luna.on('conversation:switch',function(){stick=null;cvLast=null;histSig='';setTimeout(function(){convWatch(true);histScan()},600)})}catch(e){}
 if(typeof luna.on==='function')luna.on('message:done',function(){wOff();setTimeout(function(){try{scan();histScan()}catch(e){}},300)})}}catch(e){}
 function thinking(){try{var L=document.querySelectorAll('uni-text span');for(var i=L.length-1;i>=0;i--){if((L[i].textContent||'').trim()==='思考'+'中')return true}}catch(e){}return false}
 timer=setInterval(function(){try{var r=new window.URL(location.href).searchParams.get('roleId');if(r&&ROLE&&r!==ROLE){dispose();return}

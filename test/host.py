@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'net::' not in m.text and 'Failed to load' not in m.text else None)
     pg.add_init_script('window.WORLD_JSON=' + json.dumps(world))
     pg.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
-    pg.evaluate("() => localStorage.setItem('sim.embed.ui.v1', 'min')")  # 上次縮小過
+    pg.evaluate("() => { localStorage.setItem('sim.embed.ui.v1', 'min'); window.__simNet = { id: 'conv-A', vue: '' }; }")  # 上次縮小過；對話 A
     pg.evaluate("c => { window.WORLD_JSON = window.WORLD_JSON; (0,eval)(c) }", code)
     pg.wait_for_function("() => { var r = document.getElementById('sim-root'); return r && r.className === ''; }", timeout=8000)  # 新對話自動打開
     fr = None
@@ -42,6 +42,10 @@ with sync_playwright() as p:
     top = fr.inner_text('#top')
     assert '帝國馬克 770' in top, top
     assert '艾莉卡' in fr.inner_text('#stream')
+    # 玩到一半偵測到的對話 ID 跳成別的（平台背景請求）：畫面沒變，不能載入別的存檔
+    pg.evaluate("() => { window.__simNet = { id: 'conv-OLD', vue: '' }; }"); pg.wait_for_timeout(3500)
+    assert '帝國馬克 770' in fr.inner_text('#top'), '對話 ID 誤判時面板被換掉了'
+    mb = fr.query_selector('.m-box'); assert not (mb and mb.is_visible()), '對話 ID 誤判時跳出視窗：' + (mb.inner_text()[:80] if mb else '')
     # 縮成浮動鈕 → 原生聊天出現精簡狀態卡
     fr.click('[data-a="min"]'); pg.wait_for_timeout(600)
     card = pg.inner_text('.sim-card')
