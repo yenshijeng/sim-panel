@@ -129,8 +129,8 @@ else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(
 else if(d.t==='ingested'){delete wait[d.id];if(d.status==='later')return;mark(d.id)}}
 window.addEventListener('message',onMsg);
 /* 站內換到另一張卡：新卡的載入片段在舊載入器還在時就跑過了（看到 SIMP 就跳過），這裡幫它重跑一次 */
-function rearm(){var n=0,t=setInterval(function(){if(window.SIMP||++n>40){clearInterval(t);return}
-var im=[].slice.call(document.querySelectorAll('img[onerror*="SIM_MODE"]')).filter(function(i){var p=i.parentElement;return i.isConnected&&p&&p.getClientRects().length>0});
+function rearm(){var n=0,t=setInterval(function(){if(window.SIMP||window.XXS||++n>40){clearInterval(t);return}
+var im=[].slice.call(document.querySelectorAll('img[onerror*="SIM_MODE"],img[onerror*="XX_LOADER"]')).filter(function(i){var p=i.parentElement;return i.isConnected&&p&&p.getClientRects().length>0});
 if(!im.length)return;clearInterval(t);var i=im[im.length-1],h=i.getAttribute('onerror');i.removeAttribute('onerror');i.setAttribute('onerror',h);i.src='data:,'+Date.now()},500)}
 function dispose(){if(gone)return;gone=true;try{var ld=document.getElementById('sim-ld');if(ld)ld.remove()}catch(e){}clearInterval(timer);window.removeEventListener('message',onMsg);armed=null;try{if(L0&&L0.beforeSend)L0.beforeSend(null)}catch(e){}try{root&&root.remove()}catch(e){}if(window.SIMP&&window.SIMP.dispose===dispose)delete window.SIMP}
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
