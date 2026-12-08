@@ -23,6 +23,7 @@ var CSS='#sim-root{position:fixed;z-index:9999;left:0;top:0;width:100%;height:10
 '.sim-card{position:absolute;right:0;bottom:66px;width:250px;max-height:52vh;overflow:auto;background:rgba(18,22,26,.96);border:1px solid #d8b46a;border-radius:10px;padding:8px 10px;color:#e6e1d6;font:13px/1.55 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.5)}'+
 '.sim-card b{color:#d8b46a}.sim-card .sc-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.sim-card .sc-x{background:none;border:none;color:#9aa3a8;cursor:pointer;font-size:14px}.sim-card .sc-r{color:#9aa3a8}.sim-card .sc-hurt{color:#d9645a}'+
 '.sim-tog{position:absolute;right:0;bottom:66px;background:#1a2026;border:1px solid #d8b46a;color:#d8b46a;border-radius:12px;font-size:12px;padding:2px 8px;cursor:pointer}'+
+'.sim-fail{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,86vw);background:#1a2026;border:1px solid #d8b46a;border-radius:10px;padding:14px;color:#e6e1d6;font:14px/1.6 system-ui,sans-serif;text-align:center}.sim-fail button{margin:8px 4px 0;background:#12161a;border:1px solid #d8b46a;color:#d8b46a;border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer}'+
 '@media (max-width:700px){#sim-root.sim-min{bottom:calc(90px + env(safe-area-inset-bottom,0px))}.sim-card{width:min(250px,80vw)}}';
 if(MODE==='adult')CSS=CSS.replace(/#d8b46a/g,'#e3ad8c').replace(/rgba\(216,180,106/g,'rgba(224,127,155').replace(/#1a2026/g,'#281c22').replace(/#12161a/g,'#150f12').replace(/rgba\(18,22,26/g,'rgba(30,21,25');
 function inputEl(){var a=[].slice.call(document.querySelectorAll('textarea.uni-textarea-textarea'));return a.filter(function(el){return el.offsetParent!==null||el.getClientRects().length>0})[0]||a[0]||null}
@@ -46,7 +47,12 @@ var fab=root.querySelector('.sim-fab'),sec=waiting?Math.floor((Date.now()-wStart
 if(fab){fab.style.display=open?'none':'block';fab.className='sim-fab'+(waiting?' sim-spin':'');fab.innerHTML=waiting?'⏳<small>'+sec+'s</small>':'◈<small>面板</small>'}bcard()}
 function wOn(){if(waiting)return;waiting=true;wStart=Date.now();ui();send({t:'busy',on:true})}
 function wOff(){if(!waiting)return;waiting=false;ui();send({t:'busy',on:false});setTimeout(histScan,200)}
-function setOpen(v){open=v;ls(UIK,v?'open':'min');ui()}
+function setOpen(v){open=v;ls(UIK,v?'open':'min');ui();if(v)watch()}
+/* 面板頁載不出來（例如網路擋住 github.io）時，不能讓玩家卡在一片空白：顯示說明＋回聊天 */
+var wdT=0,failEl=null;function watch(){clearTimeout(wdT);if(ready)return;wdT=setTimeout(function(){if(ready||!open||!root)return;
+if(!failEl){failEl=document.createElement('div');failEl.className='sim-fail';failEl.innerHTML='面板載入不出來。<br>可能是網路連不到 github.io（面板放在那裡），或連線較慢。<br><button data-f="retry">重試</button><button data-f="back">回聊天</button>';root.appendChild(failEl)}
+failEl.style.display='block'},12000)}
+function failHide(){clearTimeout(wdT);if(failEl)failEl.style.display='none'}
 function send(m){try{frame.contentWindow.postMessage(Object.assign({lt:1},m),'*')}catch(e){}}
 function fill(text,go,keep,safe){var ta=inputEl();
 if(ta&&safe&&String(ta.value||'').trim()&&ta.value!==text)return '輸入框已有草稿，請先送出或清掉草稿再試';
@@ -113,7 +119,7 @@ if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
 var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
-if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
 else if(d.t==='brief'){brief={conv:d.conv||'',data:d.data||null};ls(BRK,JSON.stringify(brief));bcard()}
@@ -128,9 +134,9 @@ root=document.createElement('div');root.id='sim-root';
 root.innerHTML='<div class="sim-card" style="display:none"></div><button class="sim-tog" data-b="on" style="display:none">狀態 ▴</button><button class="sim-fab" data-a="open"></button>';
 frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();
 root.insertBefore(frame,root.firstChild);
-root.addEventListener('click',function(e){var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
-document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.SIMP={ver:'0.5',mode:MODE,dispose:dispose};
+root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
+document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
+window.SIMP={ver:'0.6',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;

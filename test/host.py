@@ -85,6 +85,15 @@ with sync_playwright() as p:
     f2.evaluate('location.reload()'); pg2.wait_for_timeout(5000)
     f2 = next((f for f in pg2.frames if 'index.html' in f.url), None)
     assert '帝國馬克 770' in f2.inner_text('#top'), '封鎖儲存：重新載入後沒從備份讀回 ' + f2.inner_text('#top')[:80]
+    # 面板頁連不上（網路擋住 github.io）：12 秒後顯示說明，按「回聊天」縮回浮動鈕
+    pg3 = b.new_page(viewport={'width': 390, 'height': 800})
+    pg3.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg3.evaluate("() => { localStorage.clear(); window.__simNet = { id: 'conv-C', vue: '' }; }")
+    pg3.evaluate("c => { (0,eval)(c) }", code.replace('http://127.0.0.1:8766/index.html', 'http://127.0.0.1:9/index.html'))
+    pg3.wait_for_selector('.sim-fail', state='visible', timeout=20000)
+    assert 'github.io' in pg3.inner_text('.sim-fail')
+    pg3.click('.sim-fail [data-f="back"]'); pg3.wait_for_timeout(400)
+    assert pg3.is_visible('.sim-fab') and not pg3.is_visible('.sim-fail'), '回聊天後沒縮回浮動鈕'
     b.close()
 srv.shutdown()
 print('錯誤：', errs or '無'); print('全部通過' if not errs else '有錯誤')
