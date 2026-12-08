@@ -77,6 +77,12 @@
         s = null; ST.del(key());
         toast('偵測到這個對話重新開始，舊角色已備份');
       }
+      /* 平台的「刪除」是清空整段對話、對話編號不變：畫面只剩開場白，存檔卻已經開局過 → 當成重新開始，舊角色備份起來 */
+      if (s && u === 0 && (s.uSeen === undefined ? s.phase === 'play' : s.uSeen > 0)) {
+        ST.set(key() + '~old~' + Date.now(), s); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); post({ t: 'brief', data: null, conv: conv });
+        s = null; toast('這個對話被清空重來了，舊角色已備份');
+      }
+      if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }
       if (s && MODE === 'all' && s.adult) s = PK.stripAdult(s);
       if (s) { S = E.migrate(s); SIM.img.retryFailed(S); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv }); SIM.img.sync(S); resume(); return; }
@@ -398,7 +404,7 @@
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
-      try { var s = ST.importCode($('mCode').value); if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume(); }
+      try { var s = ST.importCode($('mCode').value); if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume(); }
       catch (e) { toast('存檔碼無法讀取'); }
     };
     $('mReset').onclick = function () {
@@ -412,7 +418,7 @@
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + (last.world ? '（' + esc(last.world) + '）' : '') + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新建立世界</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
@@ -470,7 +476,7 @@
     if ($('cfAbility')) cf.ability = $('cfAbility').value.trim();
   }
   function startWorld() {
-    S = E.create(JSON.parse(JSON.stringify(cf)), conv, MODE);
+    S = E.create(JSON.parse(JSON.stringify(cf)), conv, MODE); S.uSeen = userCnt;
     S.runSig = curRun; S.awaitWorld = Date.now();
     save(); render();
     post({ t: 'fill', text: SIM.worldMsg(S.form, S.adult), send: true, keep: true });

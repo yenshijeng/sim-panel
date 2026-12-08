@@ -93,6 +93,31 @@ with sync_playwright() as p:
     f2.evaluate('location.reload()'); pg2.wait_for_timeout(5000)
     f2 = next((f for f in pg2.frames if 'index.html' in f.url), None)
     assert '帝國馬克 770' in f2.inner_text('#top'), '封鎖儲存：重新載入後沒從備份讀回 ' + f2.inner_text('#top')[:80]
+    # 平台的「刪除」清空整段對話但對話編號不變：不能讀回舊角色，要重新建立世界
+    pg4 = b.new_page(viewport={'width': 1366, 'height': 820})
+    pg4.on('pageerror', lambda e: errs.append(str(e)))
+    pg4.add_init_script('window.WORLD_JSON=' + json.dumps(world))
+    pg4.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg4.evaluate("() => { localStorage.clear(); window.__simNet = { id: 'conv-D', vue: '' }; }")
+    pg4.evaluate("c => { (0,eval)(c) }", code)
+    f4 = None
+    for _ in range(40):
+        pg4.wait_for_timeout(250)
+        f4 = next((f for f in pg4.frames if 'index.html' in f.url), None)
+        if f4:
+            try:
+                f4.wait_for_selector('#cfName', timeout=500); break
+            except Exception: pass
+    f4.fill('#cfName', '齊格飛'); f4.fill('#cfCore', '銀河英雄傳說'); f4.click('#cfGo')
+    f4.wait_for_selector('#cwGo', timeout=10000); f4.click('#cwGo'); pg4.wait_for_timeout(3000)
+    assert '帝國馬克 770' in f4.inner_text('#top')
+    pg4.evaluate("() => { var m = document.querySelectorAll('#chat .message-item'); for (var i = 1; i < m.length; i++) m[i].remove(); }")
+    pg4.wait_for_timeout(3500)
+    assert f4.is_visible('#cfName'), '對話被清空後沒有回到建立世界'
+    assert '帝國馬克 770' not in f4.inner_text('#top'), '對話被清空後還讀到舊角色'
+    f4.evaluate('location.reload()'); pg4.wait_for_timeout(5000)
+    f4 = next((f for f in pg4.frames if 'index.html' in f.url), None)
+    assert '帝國馬克 770' not in f4.inner_text('#top'), '清空後重新載入又讀回舊角色'
     # 面板頁連不上（網路擋住 github.io）：12 秒後顯示說明，按「回聊天」縮回浮動鈕
     pg3 = b.new_page(viewport={'width': 390, 'height': 800})
     pg3.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
