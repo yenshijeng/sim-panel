@@ -16,7 +16,7 @@
     var d = e.data; if (!d || d.lt !== 1) return;
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
-    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '');
+    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '');
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
@@ -26,6 +26,7 @@
   function key() { return 'conv:' + (conv || 'none'); }
   function save() {
     if (!S) return;
+    if (curRole && !S.role) S.role = curRole;
     ST.set(key(), S); ST.set('last.' + MODE, { conv: conv, mode: MODE, name: S.player.name, world: S.pack.name, at: Date.now() });
     arm();
     post({ t: 'brief', data: E.brief(S), conv: conv });
@@ -64,14 +65,23 @@
   function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); arm(); }
 
   /* run：同一個對話「重新開始」後，開場白前一則訊息的雜湊 */
-  function onConv(id, u, run, bakCode) {
-    var same = !!S && id === conv, mine = S;
-    conv = id; userCnt = u; curRun = run || '';
+  var rawConv = '', curRole = '';
+  function onConv(id, u, run, bakCode, role) {
+    var same = !!S && id === rawConv, mine = S;
+    rawConv = id; conv = id; curRole = role || ''; userCnt = u; curRun = run || '';
+    loadConv(u, bakCode, same, mine, false);
+  }
+  function loadConv(u, bakCode, same, mine, alt) {
     ST.get(key()).then(function (s) {
       /* 儲存空間讀不到，但面板手上就是這個對話的角色：照用，不要清掉 */
       if (!s && same && S === mine) { s = JSON.parse(JSON.stringify(S)); ST.set(key(), s); }
       /* 再不行就用 LunaTalk 頁面裡的備份 */
       if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player && b.pack) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
+      /* 讀到的是另一張卡的存檔（模式或卡片不同）：對話編號被平台給錯了（手機版常見）。不載入、也不能蓋掉它，這個對話改用分開的存檔位置 */
+      if (s && !alt && ((s.mode && s.mode !== MODE) || (s.role && curRole && s.role !== curRole))) {
+        conv = rawConv + '@' + (curRole || MODE);
+        return loadConv(u, '', false, mine, true);
+      }
       if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
         s = null; ST.del(key());

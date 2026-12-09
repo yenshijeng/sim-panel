@@ -118,6 +118,28 @@ with sync_playwright() as p:
     f4.evaluate('location.reload()'); pg4.wait_for_timeout(5000)
     f4 = next((f for f in pg4.frames if 'index.html' in f.url), None)
     assert '帝國馬克 770' not in f4.inner_text('#top'), '清空後重新載入又讀回舊角色'
+    # 對話編號被給成另一張卡的（手機 KeepAlive）：讀到模式不同的存檔，不能載入
+    pg5 = b.new_page(viewport={'width': 1366, 'height': 820})
+    pg5.on('pageerror', lambda e: errs.append(str(e)))
+    pg5.add_init_script('window.WORLD_JSON=' + json.dumps(world))
+    pg5.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
+    pg5.evaluate("""() => new Promise(res => { localStorage.clear(); window.__simNet = { id: 'conv-X', vue: '' };
+      var r = indexedDB.open('lt-store', 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
+      r.onsuccess = () => { var tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put({ ver: 1, mode: 'all', adult: false, phase: 'play', player: { name: '別卡角色' }, pack: { name: '別卡世界' }, uSeen: 0 }, 'sim:conv:conv-X'); tx.oncomplete = () => res(1); }; })""")
+    pg5.evaluate("c => { (0,eval)(c) }", code)
+    f5 = None
+    for _ in range(40):
+        pg5.wait_for_timeout(250)
+        f5 = next((f for f in pg5.frames if 'index.html' in f.url), None)
+        if f5:
+            try:
+                f5.wait_for_selector('#cfName', timeout=500); break
+            except Exception: pass
+    assert f5.is_visible('#cfName'), '讀到別張卡的存檔時沒有回到建立世界'
+    assert '別卡角色' not in f5.inner_text('body'), '載入了別張卡的存檔'
+    f5.fill('#cfName', '齊格飛'); f5.fill('#cfCore', '銀河英雄傳說'); f5.click('#cfGo'); f5.wait_for_selector('#cwGo', timeout=10000)
+    kept = pg5.evaluate("""() => new Promise(res => { var r = indexedDB.open('lt-store', 1); r.onsuccess = () => { var q = r.result.transaction('kv').objectStore('kv').get('sim:conv:conv-X'); q.onsuccess = () => res(q.result && q.result.player.name); }; })""")
+    assert kept == '別卡角色', '別張卡的存檔被蓋掉了：' + str(kept)
     # 面板頁連不上（網路擋住 github.io）：12 秒後顯示說明，按「回聊天」縮回浮動鈕
     pg3 = b.new_page(viewport={'width': 390, 'height': 800})
     pg3.goto('http://127.0.0.1:8766/test/host.html?roleId=test-role')
