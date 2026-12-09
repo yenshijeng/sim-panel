@@ -16,11 +16,22 @@
     var d = e.data; if (!d || d.lt !== 1) return;
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
+    else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) { LTModelUI.handle(d); cfModelTxt(); }
     else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '');
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
   });
+
+  /* 頂欄與開局表單的「AI 模型」按鈕（共用模組 js/lt-model-ui.js，宿主端 loader/lt-model.js，正本在 xiuxian-panel） */
+  if (window.LTModelUI && !DEMO) LTModelUI.init({ post: post, mount: document.querySelector('.t-tools'), before: document.querySelector('.t-tools [data-a="menu"]'), toast: function (t) { toast(t); }, busy: function () { return busy; }, recommend: [
+    { family: 'Claude Sonnet 4.5', line: '凌波', note: '大模型首選：世界設計、人物與記帳最穩，無限卡可用' },
+    { family: 'Gemini 3.8 Flash', line: '曙光', note: '點數較低的大模型' },
+    { family: 'DeepSeek V4 Pro', line: '凌波', note: '平價推薦：世界設計與開局穩定，無限卡可用' },
+    { family: 'DeepSeek V4 Flash', line: '凌波', note: '最省點數，長時間遊玩首選，無限卡可用' },
+    { family: 'DeepSeek V4.1 Flash', line: '凌波', note: '省點數，正文偏短' }
+  ] });
+  function cfModelTxt() { var b = document.getElementById('cfModel'); if (b && window.LTModelUI) b.textContent = '🤖 ' + (LTModelUI.current() || '選擇模型'); }
 
   /* ---------- 存檔 ---------- */
   function key() { return 'conv:' + (conv || 'none'); }
@@ -474,7 +485,8 @@
       '<div class="fld"><label>故事基調</label>' + sel('cfTone', FL.tones, cf.tone) + '</div></div>' +
       '<div class="fld"><label>世界特性（可多選） <button class="btn sm" id="cfAll" type="button">' + (cf.traits.length === FL.traits.length ? '全部取消' : '一鍵全選') + '</button></label><div class="chips" id="cfTraits">' + FL.traits.map(function (t) { return '<button data-t="' + esc(t) + '"' + (cf.traits.indexOf(t) >= 0 ? ' class="on"' : '') + '>' + esc(t) + '</button>'; }).join('') + '</div></div>' +
       (MODE === 'adult' ? '<div class="fld"><label>對象偏好 <small>（主要感情與親密對象）</small></label><div class="chips" id="cfPrefer">' + F.prefers.map(function (x) { return '<button data-pf="' + x + '"' + (cf.prefer === x ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' : '') +
-      '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn" data-a="min" title="回平台聊天畫面（例如先換模型）">回聊天</button><button class="btn pri" id="cfGo">建立世界</button></div></div>';
+      (window.LTModelUI && !DEMO ? '<div class="fld"><label>AI 模型 <small>（建立世界最吃模型，建議先選好；之後也能在頂欄換）</small></label><button class="btn sm" id="cfModel" type="button"></button></div>' : '') +
+      '<div class="nav"><span class="small">送出後 AI 會先設計世界，確認後才開始。</span><button class="btn" data-a="min" title="回平台聊天畫面">回聊天</button><button class="btn pri" id="cfGo">建立世界</button></div></div>';
     modal(h, true);
     var body = $('mBody');
     ['cfType', 'cfScene', 'cfTone'].forEach(function (id) { $(id).onchange = function () { $(id + 'C').hidden = this.value !== '__c'; }; });
@@ -485,6 +497,7 @@
       if (e.target.id === 'cfAll') { keepForm(); cf.traits = cf.traits.length === FL.traits.length ? [] : FL.traits.slice(); openCreate(); return; }
       var t = e.target.closest('[data-t]'); if (t) { keepForm(); var i = cf.traits.indexOf(t.dataset.t); if (i >= 0) cf.traits.splice(i, 1); else cf.traits.push(t.dataset.t); openCreate(); }
     };
+    if ($('cfModel')) { cfModelTxt(); $('cfModel').onclick = function () { LTModelUI.open(); }; }
     $('cfGo').onclick = function () {
       keepForm();
       if (!cf.name) return toast('請輸入角色名');

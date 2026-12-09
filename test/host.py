@@ -137,6 +137,11 @@ with sync_playwright() as p:
             except Exception: pass
     assert f5.is_visible('#cfName'), '讀到別張卡的存檔時沒有回到建立世界'
     assert '別卡角色' not in f5.inner_text('body'), '載入了別張卡的存檔'
+    # 換模型：頂欄與開局表單都有按鈕，按下打開選模型視窗（宿主端模組在測試頁不存在，會顯示錯誤與「打開平台選單」）
+    assert f5.query_selector('#top .ltm-btn'), '頂欄沒有模型按鈕'
+    assert f5.is_visible('#cfModel'), '開局表單沒有模型按鈕'
+    f5.click('#cfModel'); f5.wait_for_selector('.ltm-ov', timeout=3000)
+    f5.click('.ltm-x'); pg5.wait_for_timeout(200)
     f5.fill('#cfName', '齊格飛'); f5.fill('#cfCore', '銀河英雄傳說'); f5.click('#cfGo'); f5.wait_for_selector('#cwGo', timeout=10000)
     kept = pg5.evaluate("""() => new Promise(res => { var r = indexedDB.open('lt-store', 1); r.onsuccess = () => { var q = r.result.transaction('kv').objectStore('kv').get('sim:conv:conv-X'); q.onsuccess = () => res(q.result && q.result.player.name); }; })""")
     assert kept == '別卡角色', '別張卡的存檔被蓋掉了：' + str(kept)

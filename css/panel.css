@@ -199,3 +199,7 @@ html.adult .bar i{background:linear-gradient(90deg,#9c3d5a,var(--jade))}
 html.adult .msg.a{background:rgba(32,22,27,.92)}
 html.adult .msg.u .ub{background:#4a2433;border-color:#6e3448}
 html.adult #tip,html.adult #toast{background:#120c0f}
+
+/* 換模型視窗（lt-model-ui.js）配色跟著面板，成人版自動變夜色 */
+:root{--ltm-bg:var(--pane);--ltm-pane:var(--pane2);--ltm-line:var(--line);--ltm-ink:var(--ink);--ltm-dim:var(--dim);--ltm-accent:var(--gold)}
+#cfModel{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
