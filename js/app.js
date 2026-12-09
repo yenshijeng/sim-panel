@@ -380,10 +380,11 @@
   }
 
   /* ---------- 選單：匯出、匯入、重建 ---------- */
-  function expCode(cb) {
+  /* 存檔碼：壓縮格式；玩家立繪預設附上（縮成 192 寬小圖），玩家取消勾選就不帶，匯入後依同一個種子重畫 */
+  function expCode(cb, withPic) {
     var c = S.player && S.player.img, d = c && c.data;
-    var done = function (pd) { var o = JSON.parse(JSON.stringify(S)); if (pd && o.player.img) o.player.img.pd = pd; cb(ST.exportCode(o)); };
-    if (!d) return done('');
+    var done = function (pd) { var o = JSON.parse(JSON.stringify(S)); if (pd && o.player.img) o.player.img.pd = pd; ST.exportCodeZ(o).then(cb); };
+    if (!d || !withPic) return done('');
     var im = new Image();
     im.onload = function () {
       try { var w = 192, h = Math.round(w * im.height / im.width), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h); done(cv.toDataURL('image/jpeg', 0.75)); }
@@ -406,17 +407,31 @@
   function openMenu() {
     modal('<h3>存檔與設定</h3>' +
       '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mCopy">複製</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
+      '<p><button class="btn sm" id="mDl">下載成檔案</button> <button class="btn sm" id="mUp">從檔案匯入</button> <label class="ck small"><input type="checkbox" id="mPic" checked> 附上玩家立繪（取消勾選可以短很多，匯入後會重畫）</label><input type="file" id="mFile" accept=".txt,text/plain" hidden></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。' + (MODE === 'all' ? '從成人版匯入時，成人數值會被拿掉。' : '') + '</p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與物品圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新建立世界</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
-    $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
+    $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生（' + code.length + ' 字），按「複製」帶走'); }, $('mPic').checked); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
-    $('mImp').onclick = function () {
-      try { var s = ST.importCode($('mCode').value); if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume(); }
-      catch (e) { toast('存檔碼無法讀取'); }
+    var doImp = function (text) {
+      ST.importCodeZ(text).then(function (s) {
+        if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
+      }).catch(function () { toast('存檔碼無法讀取（請確認整段都有貼上）'); });
     };
+    $('mImp').onclick = function () { doImp($('mCode').value); };
+    /* 手機複製長文字不方便：存檔碼也能存成 .txt 檔，再從檔案匯入 */
+    $('mDl').onclick = function () {
+      if (!S) return toast('沒有角色');
+      expCode(function (code) {
+        $('mCode').value = code;
+        try { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = '萬界存檔_' + (S.player.name || '角色') + '_' + new Date().toISOString().slice(0, 10) + '.txt'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('已下載存檔檔'); }
+        catch (e) { toast('無法下載，請改用「複製」'); }
+      }, $('mPic').checked);
+    };
+    $('mUp').onclick = function () { $('mFile').click(); };
+    $('mFile').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { $('mCode').value = String(r.result || '').trim(); doImp(r.result); }; r.readAsText(f); this.value = ''; };
     $('mReset').onclick = function () {
       if (!confirm('確定刪除這個對話的角色？')) return;
       ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
@@ -667,7 +682,7 @@
       '<p class="small">可以匯出存檔留念；如果覺得是 AI 判斷錯誤，可以用「手動修改」把狀態改回來。</p>' +
       '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" id="endCopy" hidden>複製</button><button class="btn" id="endFix">手動修改</button><button class="btn" data-a="min">回聊天</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
       '<textarea id="endCode" rows="3" hidden style="width:100%;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"></textarea></div>', true);
-    $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; $('endCopy').hidden = false; expCode(function (code) { t.value = code; t.select(); }); };
+    $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; $('endCopy').hidden = false; expCode(function (code) { t.value = code; t.select(); }, true); };
     $('endCopy').onclick = function () { copyBox($('endCode')); };
     $('endFix').onclick = function () { closeModal(); S.hurt = S.pack.hurt[S.pack.hurt.length - 1]; S.dead = false; openEdit(); };
     $('endNew').onclick = function () {

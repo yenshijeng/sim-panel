@@ -74,5 +74,22 @@ SIM.store = (function () {
   /* 匯出時拿掉圖片資料（匯入後會重新排隊畫圖），存檔碼才不會太長 */
   function exportCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj, function (k, v) { return k === 'data' || k === 'prev' ? undefined : v; })))); }
   function importCode(code) { return JSON.parse(decodeURIComponent(escape(atob(String(code).trim())))); }
-  return { get: get, set: set, del: del, probe: probe, exportCode: exportCode, importCode: importCode };
+  /* 壓縮版存檔碼（SZ1.開頭）：JSON → UTF-8 → deflate-raw → base64，約只剩舊格式的 1/5～1/10。
+     瀏覽器不支援 CompressionStream 時退回舊格式；匯入兩種都認 */
+  var ZP = 'SZ1.';
+  function b64(u8) { var s = '', i, n = 0x8000; for (i = 0; i < u8.length; i += n) s += String.fromCharCode.apply(null, u8.subarray(i, i + n)); return btoa(s); }
+  function unb64(t) { var s = atob(t), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function pipe(u8, T) { return new Response(new Blob([u8]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+  function exportCodeZ(obj) {
+    var j = JSON.stringify(obj, function (k, v) { return k === 'data' || k === 'prev' ? undefined : v; });
+    if (typeof CompressionStream === 'undefined') return Promise.resolve(exportCode(obj));
+    return pipe(new TextEncoder().encode(j), CompressionStream).then(function (u) { return ZP + b64(u); }).catch(function () { return exportCode(obj); });
+  }
+  function importCodeZ(code) {
+    var c = String(code || '').replace(/\s+/g, '');
+    if (c.indexOf(ZP) !== 0) return Promise.resolve().then(function () { return importCode(c); });
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('這個瀏覽器不能讀壓縮存檔碼'));
+    return pipe(unb64(c.slice(ZP.length)), DecompressionStream).then(function (u) { return JSON.parse(new TextDecoder().decode(u)); });
+  }
+  return { get: get, set: set, del: del, probe: probe, exportCode: exportCode, importCode: importCode, exportCodeZ: exportCodeZ, importCodeZ: importCodeZ };
 })();

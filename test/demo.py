@@ -79,8 +79,18 @@ def run(mode, w, h, tag):
         pg.fill('#input', '回辦公室交報告'); pg.press('#input', 'Enter'); pg.wait_for_timeout(1600)
         assert '輕傷' in pg.inner_text('#top')
         # 匯出存檔碼
-        pg.click('[data-a="menu"]'); pg.click('#mExp'); pg.wait_for_timeout(300)
-        code = pg.input_value('#mCode'); assert len(code) > 100
+        pg.click('[data-a="menu"]'); pg.click('#mExp'); pg.wait_for_timeout(800)
+        code = pg.input_value('#mCode'); assert len(code) > 100 and code.startswith('SZ1.'), code[:20]
+        old = pg.evaluate("c => SIM.store.importCodeZ(c).then(o => SIM.store.exportCode(o))", code)
+        print(tag, '存檔碼長度：壓縮', len(code), '舊格式', len(old))
+        assert len(code) * 2 < len(old)
+        # 匯入：壓縮格式（中間夾換行也要認）、舊格式都要能讀
+        pg.fill('#mCode', code[:50] + '\n' + code[50:]); pg.click('#mImp'); pg.wait_for_timeout(800)
+        assert '已匯入' in pg.inner_text('#toast'), pg.inner_text('#toast')
+        pg.click('[data-a="menu"]'); pg.fill('#mCode', old); pg.click('#mImp'); pg.wait_for_timeout(800)
+        assert '已匯入' in pg.inner_text('#toast'), pg.inner_text('#toast')
+        assert '輕傷' in pg.inner_text('#top')
+        pg.click('[data-a="menu"]')
         pg.click('.m-x')
         pg.screenshot(path=f'{shots}/{tag}_5_end.png')
         b.close()

@@ -137,11 +137,11 @@ function dispose(){if(gone)return;gone=true;try{var ld=document.getElementById('
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
 root=document.createElement('div');root.id='sim-root';
 root.innerHTML='<div class="sim-card" style="display:none"></div><button class="sim-tog" data-b="on" style="display:none">狀態 ▴</button><button class="sim-fab" data-a="open"></button>';
-frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();
+frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');frame.setAttribute('allow','clipboard-write');frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.SIMP={ver:'0.8',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.9',mode:MODE,dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
