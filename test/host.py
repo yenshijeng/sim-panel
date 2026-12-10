@@ -111,6 +111,22 @@ with sync_playwright() as p:
     f4.fill('#cfName', '齊格飛'); f4.fill('#cfCore', '銀河英雄傳說'); f4.click('#cfGo')
     f4.wait_for_selector('#cwGo', timeout=10000); f4.click('#cwGo'); pg4.wait_for_timeout(3000)
     assert '帝國馬克 770' in f4.inner_text('#top')
+    # 回溯／重說／改寫（LTRewind）：再玩一回合 → 770-30=740
+    f4.fill('#input', '回辦公室交報告'); f4.press('#input', 'Enter'); pg4.wait_for_timeout(3500)
+    assert '帝國馬克 740' in f4.inner_text('#top'), f4.inner_text('#top')[:80]
+    # 重說／改寫：最後一則 AI 回覆換了內容（-50）→ 先退回 770 再套用 → 720，不是 690
+    pg4.evaluate("""() => { var a = [...document.querySelectorAll('#chat .message-item.is-ai')].pop(); a.querySelector('.hc-p').textContent = '艾莉卡改口了。';
+      a.querySelector('.sim-ev').textContent = JSON.stringify({ protocol: 'sim/v1', events: [{ type: 'res', key: 'mark', n: -50, why: '午餐' }] }); }""")
+    pg4.wait_for_timeout(3500)
+    assert '帝國馬克 720' in f4.inner_text('#top'), '重說後數值不對：' + f4.inner_text('#top')[:80]
+    # 回溯：刪掉最後一回合（玩家＋AI）→ 退回 770
+    pg4.evaluate("() => { var m = [...document.querySelectorAll('#chat .message-item')]; m.slice(-2).forEach(x => x.remove()); }")
+    pg4.wait_for_timeout(7000)
+    assert '帝國馬克 770' in f4.inner_text('#top'), '回溯後數值沒退回：' + f4.inner_text('#top')[:80]
+    # 重新載入面板不誤判
+    f4.evaluate('location.reload()'); pg4.wait_for_timeout(8000)
+    f4 = next((f for f in pg4.frames if 'index.html' in f.url), None)
+    assert '帝國馬克 770' in f4.inner_text('#top'), '重新載入後數值變了：' + f4.inner_text('#top')[:80]
     pg4.evaluate("() => { var m = document.querySelectorAll('#chat .message-item'); for (var i = 1; i < m.length; i++) m[i].remove(); }")
     pg4.wait_for_timeout(3500)
     assert f4.is_visible('#cfName'), '對話被清空後沒有回到建立世界'

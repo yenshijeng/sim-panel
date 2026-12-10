@@ -19,6 +19,7 @@
     else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) { LTModelUI.handle(d); cfModelTxt(); }
     else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '');
     else if (d.t === 'events') onEvents(d);
+    else if (d.t === 'tl') { if (S && d.conv === rawConv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
   });
@@ -32,6 +33,14 @@
     { family: 'DeepSeek V4.1 Flash', line: '凌波', note: '省點數，正文偏短' }
   ] });
   function cfModelTxt() { var b = document.getElementById('cfModel'); if (b && window.LTModelUI) b.textContent = '🤖 ' + (LTModelUI.current() || '選擇模型'); }
+
+  /* 回溯／重說／改寫（共用模組 LTRewind，正本在 xiuxian-panel）：最近 10 回合的快照，平台刪掉或換掉訊息時把數值退回去 */
+  var RW = window.LTRewind;
+  RW.init({ get: function () { return S; }, set: function (s) {
+      S = E.migrate(s); save(); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv });
+      if (S.phase === 'setup' && S.draft) openConfirm(); else { closeModal(); checkEnd(); }
+    }, store: ST, key: function () { return 'rw:' + (conv || 'none'); },
+    keep: ['ver', 'conv', 'created', 'runSig', 'uSeen', 'opt', 'seq', 'role', 'mode'], toast: function (m) { toast(m); }, max: 10 });
 
   /* ---------- 存檔 ---------- */
   function key() { return 'conv:' + (conv || 'none'); }
@@ -95,17 +104,18 @@
       }
       if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
-        s = null; ST.del(key());
+        s = null; ST.del(key()); RW.load().then(function () { RW.clear(); });
         toast('偵測到這個對話重新開始，舊角色已備份');
       }
       /* 平台的「刪除」是清空整段對話、對話編號不變：畫面只剩開場白，存檔卻已經開局過 → 當成重新開始，舊角色備份起來 */
       if (s && u === 0 && (s.uSeen === undefined ? s.phase === 'play' : s.uSeen > 0)) {
         ST.set(key() + '~old~' + Date.now(), s); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); post({ t: 'brief', data: null, conv: conv });
-        s = null; toast('這個對話被清空重來了，舊角色已備份');
+        s = null; RW.load().then(function () { RW.clear(); }); toast('這個對話被清空重來了，舊角色已備份');
       }
       if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }
       if (s && MODE === 'all' && s.adult) s = PK.stripAdult(s);
+      RW.load();
       if (s) { S = E.migrate(s); SIM.img.retryFailed(S); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv }); SIM.img.sync(S); resume(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
@@ -131,6 +141,7 @@
       E.applyWorld(S, w); S.awaitWorld = 0; save(); render(); openConfirm();
       return;
     }
+    RW.beforeEvents({ id: d.id, pu: d.pu });
     var r = E.apply(S, j.events);
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
@@ -428,7 +439,7 @@
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     var doImp = function (text) {
       ST.importCodeZ(text).then(function (s) {
-        if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
+        if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
       }).catch(function () { toast('存檔碼無法讀取（請確認整段都有貼上）'); });
     };
     $('mImp').onclick = function () { doImp($('mCode').value); };
@@ -445,7 +456,7 @@
     $('mFile').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { $('mCode').value = String(r.result || '').trim(); doImp(r.result); }; r.readAsText(f); this.value = ''; };
     $('mReset').onclick = function () {
       if (!confirm('確定刪除這個對話的角色？')) return;
-      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
     };
   }
   function openNoSave() {
@@ -454,7 +465,7 @@
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + (last.world ? '（' + esc(last.world) + '）' : '') + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新建立世界</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
@@ -514,7 +525,7 @@
     if ($('cfAbility')) cf.ability = $('cfAbility').value.trim();
   }
   function startWorld() {
-    S = E.create(JSON.parse(JSON.stringify(cf)), conv, MODE); S.uSeen = userCnt;
+    S = E.create(JSON.parse(JSON.stringify(cf)), conv, MODE); S.uSeen = userCnt; RW.clear();
     S.runSig = curRun; S.awaitWorld = Date.now();
     save(); render();
     post({ t: 'fill', text: SIM.worldMsg(S.form, S.adult), send: true, keep: true });
@@ -590,9 +601,11 @@
     $('cwDef').onclick = function () { if (confirm('改用預設通用包？')) useDefault(); };
     $('cwGo').onclick = function () {
       readConfirm();
+      var pre = RW.snap();
       E.commitDraft(S);
       closeModal(); save(); render();
-      post({ t: 'fill', text: SIM.openMsg(S), send: true, keep: true });
+      var om = SIM.openMsg(S); RW.sent(om, pre);
+      post({ t: 'fill', text: om, send: true, keep: true });
     };
   }
   function splitList(v) { return String(v || '').split(/[、,，\/\s]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -700,7 +713,7 @@
     $('endFix').onclick = function () { closeModal(); S.hurt = S.pack.hurt[S.pack.hurt.length - 1]; S.dead = false; openEdit(); };
     $('endNew').onclick = function () {
       if (!confirm('刪除這個角色？建議另開新對話再建立世界。')) return;
-      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; closeModal(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); closeModal(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); openCreate();
     };
   }
 
