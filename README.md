@@ -14,4 +14,5 @@ LunaTalk「自訂世界模擬器」三欄全接管面板。從 xiuxian-panel（�
 node test/engine.test.js                     # 引擎單元測試
 python3 -I test/demo.py <repo> <截圖資料夾>   # 展示模式端對端（Playwright）
 python3 -I test/host.py <repo>               # 載入器＋假聊天頁整合測試
+python3 -I test/crosscard.py <repo>          # 存檔不能跨卡讀取（存檔碼、沿用最近的角色）
 ```

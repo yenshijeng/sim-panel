@@ -43,11 +43,22 @@
     keep: ['ver', 'conv', 'created', 'runSig', 'uSeen', 'opt', 'seq', 'role', 'mode'], toast: function (m) { toast(m); }, max: 10 });
 
   /* ---------- 存檔 ---------- */
+  /* 存檔不能跨卡讀取（2026-12-11 作者定案）：存檔碼、沿用最近的角色、LunaTalk 頁面備份都要是同一張卡的。
+     有 role 就比 role；沒有 role 的舊存檔比 mode；連 mode 都沒有的更舊存檔，帶成人數值的不能進全年齡卡。回傳空字串＝可以用 */
+  function otherCard(s) {
+    if (!s) return '';
+    if (s.role && curRole && s.role !== curRole) return 'role';
+    if (s.mode && s.mode !== MODE) return 'mode';
+    if (!s.mode && MODE === 'all' && s.adult) return 'mode';
+    return '';
+  }
+  var OTHER_MSG = '這是另一張卡的存檔，不能匯入（全年齡版與成人版的存檔不能互相使用）';
   function key() { return 'conv:' + (conv || 'none'); }
   function save() {
     if (!S) return;
     if (curRole && !S.role) S.role = curRole;
-    ST.set(key(), S); ST.set('last.' + MODE, { conv: conv, mode: MODE, name: S.player.name, world: S.pack.name, at: Date.now() });
+    if (!S.mode) S.mode = MODE;
+    ST.set(key(), S); ST.set('last.' + MODE, { conv: conv, mode: MODE, role: curRole || S.role || '', name: S.player.name, world: S.pack.name, at: Date.now() });
     arm();
     post({ t: 'brief', data: E.brief(S), conv: conv });
     bak();
@@ -96,7 +107,7 @@
       /* 儲存空間讀不到，但面板手上就是這個對話的角色：照用，不要清掉 */
       if (!s && same && S === mine) { s = JSON.parse(JSON.stringify(S)); ST.set(key(), s); }
       /* 再不行就用 LunaTalk 頁面裡的備份 */
-      if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player && b.pack) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
+      if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player && b.pack && !otherCard(b)) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
       /* 讀到的是另一張卡的存檔（模式或卡片不同）：對話編號被平台給錯了（手機版常見）。不載入、也不能蓋掉它，這個對話改用分開的存檔位置 */
       if (s && !alt && ((s.mode && s.mode !== MODE) || (s.role && curRole && s.role !== curRole))) {
         conv = rawConv + '@' + (curRole || MODE);
@@ -405,7 +416,7 @@
   /* 存檔碼：壓縮格式；玩家立繪預設附上（縮成 192 寬小圖），玩家取消勾選就不帶，匯入後依同一個種子重畫 */
   function expCode(cb, withPic) {
     var c = S.player && S.player.img, d = c && c.data;
-    var done = function (pd) { var o = JSON.parse(JSON.stringify(S)); if (pd && o.player.img) o.player.img.pd = pd; ST.exportCodeZ(o).then(cb); };
+    var done = function (pd) { var o = JSON.parse(JSON.stringify(S)); o.mode = o.mode || MODE; if (!o.role && curRole) o.role = curRole; if (pd && o.player.img) o.player.img.pd = pd; ST.exportCodeZ(o).then(cb); };
     if (!d || !withPic) return done('');
     var im = new Image();
     im.onload = function () {
@@ -425,13 +436,13 @@
     try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(v).then(ok, old); return; } } catch (e) {}
     old();
   }
-  function impFix(s) { var c = s.player && s.player.img; if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; } if (MODE === 'all') PK.stripAdult(s); s.mode = MODE; return s; }
+  function impFix(s) { var c = s.player && s.player.img; if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; } if (!s.mode) s.mode = MODE; if (curRole) s.role = curRole; return s; }
   function openMenu() {
     modal('<h3>存檔與設定</h3>' +
       '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mCopy">複製</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
       '<p><button class="btn sm" id="mDl">下載成檔案</button> <button class="btn sm" id="mUp">從檔案匯入</button> <label class="ck small"><input type="checkbox" id="mPic" checked> 附上玩家立繪（取消勾選可以短很多，匯入後會重畫）</label><input type="file" id="mFile" accept=".txt,text/plain" hidden></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
-      '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。' + (MODE === 'all' ? '從成人版匯入時，成人數值會被拿掉。' : '') + '</p>' +
+      '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。存檔碼只能匯入同一張卡，全年齡版與成人版不能互相匯入。</p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與物品圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新建立世界</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
@@ -439,7 +450,7 @@
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     var doImp = function (text) {
       ST.importCodeZ(text).then(function (s) {
-        if (!s || !s.player || !s.pack) throw 0; s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
+        if (!s || !s.player || !s.pack) throw 0; if (otherCard(s)) { toast(OTHER_MSG); return; } s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
       }).catch(function () { toast('存檔碼無法讀取（請確認整段都有貼上）'); });
     };
     $('mImp').onclick = function () { doImp($('mCode').value); };
@@ -461,11 +472,12 @@
   }
   function openNoSave() {
     ST.get('last.' + MODE).then(function (last) {
+      if (last && last.role && curRole && last.role !== curRole) last = null; /* 另一張卡留下的，不提供沿用 */
       modal('<h3>這個對話還沒有角色</h3><p>這是已經開始的對話，但面板裡沒有它的存檔。</p>' +
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + (last.world ? '（' + esc(last.world) + '）' : '') + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新建立世界</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); if (otherCard(s)) return toast(OTHER_MSG); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;

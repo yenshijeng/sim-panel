@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>跨卡匯入測試宿主</title>
+<iframe id="f" style="width:1200px;height:760px;border:0"></iframe>
+<script>
+var q = new URLSearchParams(location.search);
+var f = document.getElementById('f');
+f.src = '../index.html?mode=' + (q.get('mode') || 'all');
+window.sendConv = function (id, u, role) { f.contentWindow.postMessage({ lt: 1, t: 'conv', id: id, u: u, run: '', bak: '', role: role }, '*'); };
+</script>
