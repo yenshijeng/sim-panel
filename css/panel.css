@@ -203,3 +203,9 @@ html.adult #tip,html.adult #toast{background:#120c0f}
 /* 換模型視窗（lt-model-ui.js）配色跟著面板，成人版自動變夜色 */
 :root{--ltm-bg:var(--pane);--ltm-pane:var(--pane2);--ltm-line:var(--line);--ltm-ink:var(--ink);--ltm-dim:var(--dim);--ltm-accent:var(--gold)}
 #cfModel{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 雲端存檔（選單內） */
+.cloud{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:10px 0;padding:6px 0}
+.cloud h4{margin:4px 0 6px;color:var(--gold);font-size:15px}
+.cloud input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.cloudList{width:100%;border-collapse:collapse;font-size:14px}
+.cloudList td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle}

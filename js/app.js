@@ -443,6 +443,7 @@
       '<p><button class="btn sm" id="mDl">下載成檔案</button> <button class="btn sm" id="mUp">從檔案匯入</button> <label class="ck small"><input type="checkbox" id="mPic" checked> 附上玩家立繪（取消勾選可以短很多，匯入後會重畫）</label><input type="file" id="mFile" accept=".txt,text/plain" hidden></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。存檔碼只能匯入同一張卡，全年齡版與成人版不能互相匯入。</p>' +
+      '<div id="mCloud" class="cloud"></div>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與物品圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新建立世界</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
@@ -450,7 +451,7 @@
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     var doImp = function (text) {
       ST.importCodeZ(text).then(function (s) {
-        if (!s || !s.player || !s.pack) throw 0; if (otherCard(s)) { toast(OTHER_MSG); return; } s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已匯入：' + s.player.name); resume();
+        if (!s || !s.player || !s.pack) throw 0; applySave(s, '已匯入：');
       }).catch(function () { toast('存檔碼無法讀取（請確認整段都有貼上）'); });
     };
     $('mImp').onclick = function () { doImp($('mCode').value); };
@@ -469,15 +470,153 @@
       if (!confirm('確定刪除這個對話的角色？')) return;
       ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); render(); arm(); post({ t: 'brief', data: null, conv: conv }); closeModal(); openCreate();
     };
+    renderCloud();
+  }
+  /* 把讀到的存檔（存檔碼、沿用、雲端）套用到這個對話。另一張卡的一律拒絕 */
+  function applySave(s, msg) {
+    if (otherCard(s)) { toast(OTHER_MSG); return false; }
+    s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast(msg + s.player.name); resume();
+    return true;
+  }
+
+  /* ---------- 雲端存檔（P1：手動上傳／下載／清單）---------- */
+  /* 同步碼一組通用所有卡；雲端紀錄依卡片 roleId 分開，伺服器只給同一張卡的（不能跨卡讀檔）。
+     這個對話在雲端的鍵＝conv:<平台對話編號>（不用 @ 分流後的本機鍵，換裝置時才對得上） */
+  var CL = window.LTCloud ? LTCloud.create({ game: 'sim', store: ST, role: function () { return curRole; } }) : null;
+  function ck() { return 'conv:' + rawConv; }
+  function cloudLabel(s) { return ((s.pack && s.pack.name) || '') + '・' + s.player.name + '・' + E.timeLabel(s); }
+  function when(t) { try { return new Date(t).toLocaleString('zh-TW', { hour12: false }); } catch (e) { return ''; } }
+  function copyText(v, okMsg) {
+    var ok = function () { toast(okMsg); };
+    var old = function () {
+      try { var ta = document.createElement('textarea'); ta.value = v; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); var r = document.execCommand('copy'); ta.remove(); if (r) ok(); else toast('無法自動複製，請手動抄下'); }
+      catch (e) { toast('無法自動複製，請手動抄下'); }
+    };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(v).then(ok, old); return; } } catch (e) {}
+    old();
+  }
+  function renderCloud() {
+    var box = $('mCloud'); if (!box) return;
+    if (!CL) { box.innerHTML = ''; return; }
+    CL.load().then(function (c) {
+      if (!$('mCloud')) return;
+      if (!c) {
+        box.innerHTML = '<h4>雲端存檔 <small>（測試中）</small></h4>' +
+          '<p class="small">開啟後會得到一組同步碼。換電腦或手機時，輸入同一組同步碼，就能讀回這張卡的進度。</p>' +
+          '<p><button class="btn" id="cOn">開啟雲端存檔</button></p>' +
+          '<p><input id="cIn" maxlength="24" placeholder="已經有同步碼？貼在這裡" style="width:14em"> <button class="btn sm" id="cSet">使用這組同步碼</button></p>';
+        $('cOn').onclick = function () {
+          var nc = LTCloud.genCode();
+          CL.setCode(nc).then(function () { renderCloud(); toast('已開啟。請把同步碼複製或抄下來，換裝置時要用'); });
+        };
+        $('cSet').onclick = function () {
+          var nc = LTCloud.norm($('cIn').value);
+          if (!nc) return toast('同步碼格式不對（16 個英數字）');
+          CL.setCode(nc).then(function () {
+            renderCloud();
+            CL.list().then(function (r) { toast(r.ok ? '已設定同步碼，這張卡在雲端有 ' + (r.body.items || []).length + ' 份存檔' : LTCloud.msg(r.err)); if (r.ok) cloudList(); });
+          });
+        };
+        return;
+      }
+      box.innerHTML = '<h4>雲端存檔 <small>（測試中）</small></h4>' +
+        '<p>同步碼：<b id="cCode" style="letter-spacing:1px">' + esc(LTCloud.fmt(c)) + '</b> <button class="btn sm" id="cCopy">複製</button><br><span class="small">同步碼像鑰匙，不要給別人。只能讀到這張卡的雲端存檔。</span></p>' +
+        '<p><button class="btn" id="cUp">上傳這個對話</button> <button class="btn" id="cDown">從雲端載入這個對話</button> <button class="btn sm" id="cList">雲端清單</button></p>' +
+        '<div id="cListBox"></div>' +
+        '<p><button class="btn sm" id="cOff">在這台裝置移除同步碼</button></p>';
+      $('cCopy').onclick = function () { copyText(LTCloud.fmt(c), '已複製同步碼'); };
+      $('cUp').onclick = function () { cloudUp(); };
+      $('cDown').onclick = function () { cloudLoad(ck()); };
+      $('cList').onclick = cloudList;
+      $('cOff').onclick = function () {
+        if (!confirm('只會移除這台裝置記住的同步碼，雲端上的存檔還在。之後要用，再輸入同一組同步碼就好。確定移除？')) return;
+        CL.setCode('').then(function () { renderCloud(); toast('已移除這台裝置的同步碼'); });
+      };
+    });
+  }
+  var cloudBusy = false;
+  function cloudUp() {
+    if (!S) return toast('這個對話還沒有角色');
+    if (!rawConv) return toast('讀不到對話編號，不能上傳');
+    if (otherCard(S)) return toast(OTHER_MSG);
+    if (cloudBusy) return; cloudBusy = true;
+    var k = ck(), label = cloudLabel(S);
+    var put = function (code, base) {
+      return CL.put(k, { mode: MODE, base: base, label: label, uSeen: userCnt, data: code }).then(function (r) {
+        if (r.ok) { CL.setVer(k, r.body.ver); toast('已上傳到雲端：' + label); return; }
+        if (r.err === 'conflict') {
+          var rm = r.body && r.body.remote;
+          if (!rm) return put(code, 0);   /* 雲端那份已被刪掉：當新存檔 */
+          if (confirm('雲端已經有這個對話比較新的進度：\n' + (rm.label || '') + '（' + when(rm.updated) + '）\n\n要用這台裝置的進度覆蓋它嗎？')) return put(code, rm.ver);
+          toast('沒有上傳。可以先「從雲端載入這個對話」');
+          return;
+        }
+        toast(LTCloud.msg(r.err));
+      });
+    };
+    CL.ver(k).then(function (base) {
+      expCode(function (code) { put(code, base).then(function () { cloudBusy = false; }, function () { cloudBusy = false; }); }, true);
+    }, function () { cloudBusy = false; });
+  }
+  function cloudLoad(k) {
+    if (cloudBusy) return; cloudBusy = true;
+    var done = function () { cloudBusy = false; };
+    CL.get(k).then(function (r) {
+      if (!r.ok) { toast(r.err === 'not_found' ? (k === ck() ? '雲端沒有這個對話的存檔' : '雲端沒有這份存檔') : LTCloud.msg(r.err)); return done(); }
+      var b = r.body;
+      if (b.mode && b.mode !== MODE) { toast(OTHER_MSG); return done(); }
+      ST.importCodeZ(b.data).then(function (s) {
+        if (!s || !s.player || !s.pack) throw 0;
+        if (otherCard(s)) { toast(OTHER_MSG); return done(); }
+        if (S && !confirm('要用雲端的進度取代目前面板裡的角色嗎？\n雲端：' + (b.label || s.player.name) + '（' + when(b.updated) + '）')) return done();
+        if (applySave(s, '已從雲端載入：') && k === ck()) CL.setVer(k, b.ver);
+        done();
+      }).catch(function () { toast('雲端存檔無法讀取'); done(); });
+    });
+  }
+  function cloudList() {
+    var box = $('cListBox'); if (!box) return;
+    box.innerHTML = '<p class="small">讀取中…</p>';
+    CL.list().then(function (r) {
+      if (!$('cListBox')) return;
+      if (!r.ok) { box.innerHTML = '<p class="small">' + esc(LTCloud.msg(r.err)) + '</p>'; return; }
+      var it = r.body.items || [];
+      if (!it.length) { box.innerHTML = '<p class="small">這張卡在雲端還沒有存檔。</p>'; return; }
+      box.innerHTML = '<table class="cloudList">' + it.map(function (x, i) {
+        return '<tr><td>' + esc(x.label || x.key) + (x.key === ck() ? ' <small>（這個對話）</small>' : '') + '<br><small>' + esc(when(x.updated)) + '・' + Math.max(1, Math.round(x.size / 1024)) + ' KB</small></td>' +
+          '<td style="white-space:nowrap"><button class="btn sm" data-cl="' + i + '">載入</button> <button class="btn sm" data-cd="' + i + '">刪除</button></td></tr>';
+      }).join('') + '</table><p class="small">「載入」會把那份進度接到這個對話。</p>';
+      box.onclick = function (e) {
+        var t = e.target, i;
+        if (t.dataset.cl !== undefined) cloudLoad(it[+t.dataset.cl].key);
+        else if (t.dataset.cd !== undefined) {
+          i = +t.dataset.cd;
+          if (!confirm('刪除雲端存檔「' + (it[i].label || it[i].key) + '」？刪除後不能復原。')) return;
+          CL.del(it[i].key).then(function (d) { if (!d.ok) return toast(LTCloud.msg(d.err)); if (it[i].key === ck()) CL.setVer(ck(), 0); toast('已刪除雲端存檔'); cloudList(); });
+        }
+      };
+    });
   }
   function openNoSave() {
     ST.get('last.' + MODE).then(function (last) {
       if (last && last.role && curRole && last.role !== curRole) last = null; /* 另一張卡留下的，不提供沿用 */
       modal('<h3>這個對話還沒有角色</h3><p>這是已經開始的對話，但面板裡沒有它的存檔。</p>' +
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + (last.world ? '（' + esc(last.world) + '）' : '') + '</button></p>' : '') +
+        '<p id="nsCloud"></p>' +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新建立世界</button></p>');
+      /* 換裝置：這台有同步碼 → 查雲端有沒有這個對話的進度；沒有同步碼 → 提供輸入 */
+      if (CL && rawConv) CL.load().then(function (c) {
+        var p = $('nsCloud'); if (!p) return;
+        if (!c) { p.innerHTML = '<button class="btn" id="nsCode">輸入同步碼（雲端存檔）</button>'; $('nsCode').onclick = openMenu; return; }
+        CL.list().then(function (r) {
+          var p2 = $('nsCloud'); if (!p2 || !r.ok) return;
+          var x = (r.body.items || []).filter(function (i) { return i.key === ck(); })[0];
+          if (x) { p2.innerHTML = '<button class="btn pri" id="nsCl">從雲端載入：' + esc(x.label || '這個對話') + '（' + esc(when(x.updated)) + '）</button>'; $('nsCl').onclick = function () { cloudLoad(ck()); }; }
+          else if ((r.body.items || []).length) { p2.innerHTML = '<button class="btn" id="nsCl">從雲端清單挑一份</button>'; $('nsCl').onclick = function () { openMenu(); setTimeout(cloudList, 150); }; }
+        });
+      });
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); if (otherCard(s)) return toast(OTHER_MSG); s = impFix(E.migrate(s)); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); resume(); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); applySave(s, '已沿用：'); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
