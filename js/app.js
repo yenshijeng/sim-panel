@@ -212,6 +212,16 @@
     S.lastSt = st.t;
     var m = /[｜|]\s*(.+)$/.exec(st.t), pl = m && m[1].trim().slice(0, 30);
     if (pl && pl !== S.place) { S.place = pl; }
+    /* 時間也以時空列為準：AI 寫了經過時間卻常漏送 time 事件，面板時間就跟正文對不上。
+       往後最多 90 天、往前最多 1 天才校正，差太多視為 AI 寫錯，維持面板時間 */
+    var tm = /(?:(\d{1,5})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日[^\d｜|]{0,6}(\d{1,2})\s*[:：]\s*(\d{2})/.exec(st.t);
+    if (tm && S.time) {
+      var nt = { y: tm[1] ? +tm[1] : S.time.y, m: +tm[2], d: +tm[3], hh: +tm[4], mm: +tm[5] };
+      var okv = nt.m >= 1 && nt.m <= 12 && nt.d >= 1 && nt.d <= 31 && nt.hh <= 23 && nt.mm <= 59;
+      var am = function (t) { return (((t.y * 12 + t.m) * 31 + t.d) * 24 + t.hh) * 60 + t.mm; };
+      var df = okv ? am(nt) - am(S.time) : 0;
+      if (df && df <= 90 * 24 * 60 && df >= -24 * 60) S.time = nt;
+    }
     save(); render(); post({ t: 'brief', data: E.brief(S), conv: conv }); arm();
   }
 

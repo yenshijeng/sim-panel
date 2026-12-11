@@ -111,6 +111,8 @@ with sync_playwright() as p:
     f4.fill('#cfName', '齊格飛'); f4.fill('#cfCore', '銀河英雄傳說'); f4.click('#cfGo')
     f4.wait_for_selector('#cwGo', timeout=10000); f4.click('#cwGo'); pg4.wait_for_timeout(3000)
     assert '帝國馬克 770' in f4.inner_text('#top')
+    # 時空列寫 10:00、回覆沒有 time 事件：面板時間跟著時空列校正（原本 09:47）
+    assert '10:00' in f4.inner_text('#top'), '面板時間沒跟時空列校正：' + f4.inner_text('#top')[:80]
     # 回溯／重說／改寫（LTRewind）：再玩一回合 → 770-30=740
     f4.fill('#input', '回辦公室交報告'); f4.press('#input', 'Enter'); pg4.wait_for_timeout(3500)
     assert '帝國馬克 740' in f4.inner_text('#top'), f4.inner_text('#top')[:80]
