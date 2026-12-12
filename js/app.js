@@ -4,7 +4,7 @@
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
   var MODE = /[?&]mode=adult/.test(location.search) ? 'adult' : 'all';
   if (MODE === 'adult') { document.documentElement.classList.add('adult'); var bdg = document.createElement('div'); bdg.className = 't-cell t-adult'; bdg.textContent = '🔞 成人版'; bdg.title = '成人向：親密完整描寫、戰鬥與暴力更直接；所有角色皆成年'; var tp = document.getElementById('top'); if (tp) tp.insertBefore(bdg, tp.firstChild); }
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有資源增減、得失物品、換地點、新人物登場、在場人物變動、時間經過，就要在正文後輸出 sim 區塊。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有資源增減、得失物品、換地點、新人物登場、在場人物變動、時間經過，就要在正文後輸出 sim 區塊；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '', turn = 0, recent = {}, curRun = '';
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -95,7 +95,8 @@
     var pool = E.pool(S).filter(function (p) { return !(recent[p.k] && turn - recent[p.k] < 3); });
     post({ t: 'arm', obj: E.compact(S), tail: TAIL, pool: pool, lk: [], mx: 6 });
   }
-  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); arm(); }
+  /* 上回合更正（S.fix）跟著這則訊息送出後就清掉 */
+  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && S.fix) { delete S.fix; save(); } arm(); }
 
   /* run：同一個對話「重新開始」後，開場白前一則訊息的雜湊 */
   var rawConv = '', curRole = '';
@@ -377,8 +378,32 @@
       '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.age ? v.age + '歲' : ''].filter(Boolean).join('・')) + '</small></span>' +
       '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + fv + '</span></summary>' +
       '<div class="bd">' + (src ? '<img class="npc-pic" src="' + esc(src) + '" data-zoom="' + esc(src) + '" alt="">' : '') +
-      '<div class="nss">' + stats + '</div>' + esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') + '</div></details>';
+      '<div class="nss">' + stats + '</div>' + (v.aka && v.aka.length ? '<small>曾用名：' + esc(v.aka.join('、')) + '</small><br>' : '') +
+      esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') +
+      '<div class="npc-acts"><button data-ren="' + esc(n) + '">改名／合併</button></div></div></details>';
   }
+  /* 改名／合併：劇情裡取了名字、或 AI 用新名字另建了一筆時用；下回合告訴 AI */
+  function openRename(n) {
+    if (!S || !S.npcs[n]) return;
+    var others = Object.keys(S.npcs).filter(function (x) { return x !== n; });
+    modal('<h3>改名／合併：' + esc(n) + '</h3><p class="small">劇情裡這個人有了新名字時用。新名字如果已經在人物欄（AI 另外建了一筆），兩筆會合併成一筆：好感取比較高的，關係、外貌、描述以新名字那筆為準，缺的用舊的補。</p>' +
+      '<div class="fld"><label>新名字</label><input id="rnTo" maxlength="12" list="rnList" placeholder="例如：青篁"><datalist id="rnList">' + others.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
+      '<p class="small" id="rnHint"></p><div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="rnGo">確定</button></div>');
+    var clean = function () { return ($('rnTo').value || '').replace(/[\s【】「」]/g, '').slice(0, 12); };
+    $('rnTo').oninput = function () { var t = clean(); $('rnHint').textContent = t && t !== n && S.npcs[t] ? '「' + t + '」已經在人物欄，會把兩筆合併。' : ''; };
+    $('rnTo').focus();
+    $('rnGo').onclick = function () {
+      var to = clean();
+      if (!to || to === n) { toast('請輸入新名字'); return; }
+      if (to === S.player.name) { toast('不能用主角的名字'); return; }
+      var how = E.renameNpc(S, n, to); if (!how) return;
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家更正：「' + n + '」現在叫「' + to + '」' + (how === 'merge' ? '，兩者是同一人' : '') + '，之後一律用「' + to + '」稱呼並送事件';
+      save(); render(); closeModal(); toast(how === 'merge' ? '已把「' + n + '」併入 ' + to : n + ' 改名為 ' + to);
+    };
+  }
+  ['scene', 'npcs'].forEach(function (id) {
+    $(id).addEventListener('click', function (e) { var b = e.target.closest('[data-ren]'); if (b) openRename(b.dataset.ren); });
+  });
   $('itemTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]'); if (b) { itemTab = b.dataset.tab; render(); }
   });

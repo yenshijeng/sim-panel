@@ -165,12 +165,52 @@ SIM.engine = (function () {
   }
   function npc(s, name, quiet) {
     name = str(name, 12); if (!name || name === s.player.name) return null;
+    if (!s.npcs[name]) name = akaOf(s, name) || name;   /* 用舊名提到改過名的人物：對到新名字 */
     if (!s.npcs[name]) {
       var st = {}; P().allNpcStats(s.pack).forEach(function (d) { st[d.key] = d.init; });
       s.npcs[name] = { who: '', age: '', sex: '', where: '', next: '', desc: '', look: '', rel: '陌生', st: st, met: stamp(s) };
       if (!quiet) log(s, '結識' + name + '。');
     }
     return s.npcs[name];
+  }
+  /* 曾用名：改名後舊名記在 aka，之後事件用舊名也對得到 */
+  function akaOf(s, name) {
+    var ks = Object.keys(s.npcs || {});
+    for (var i = 0; i < ks.length; i++) if ((s.npcs[ks[i]].aka || []).indexOf(name) >= 0) return ks[i];
+    return '';
+  }
+  function realName(s, name) { name = str(name, 12); return s.npcs[name] ? name : (akaOf(s, name) || name); }
+  function blank(v) { return v === undefined || v === null || v === '' || v === '待補'; }
+  /* 人物改名／合併：舊名那筆移到新名；新名已經有一筆就合併成一筆（好感取高；其他人物數值以新那筆為準，新那筆還是初始值就沿用舊的；
+     文字欄位新那筆優先、缺的用舊那筆補；關係是陌生就沿用舊的）。回傳 'rename'、'merge' 或 '' */
+  function renameNpc(s, from, to) {
+    from = str(from, 12); to = String(to || '').replace(/[\s【】「」]/g, '').slice(0, 12);
+    if (!from || !to || from === to || to === s.player.name) return '';
+    var a = s.npcs[from]; if (!a) return '';
+    var b = s.npcs[to], how = b ? 'merge' : 'rename';
+    if (!b) s.npcs[to] = a;
+    else {
+      Object.keys(a).forEach(function (k) { if (k !== 'aka' && k !== 'st' && blank(b[k]) && !blank(a[k])) b[k] = a[k]; });
+      b.st = b.st || {};
+      P().allNpcStats(s.pack).forEach(function (d) {
+        var av = a.st && a.st[d.key], bv = b.st[d.key];
+        if (av == null) return;
+        if (d.key === 'favor') b.st[d.key] = Math.max(av | 0, bv | 0);
+        else if (bv == null || bv === d.init) b.st[d.key] = av;
+      });
+      if ((!b.rel || b.rel === '陌生') && a.rel) b.rel = a.rel;
+      if (a.met) b.met = a.met;   /* 結識時間用早的那筆 */
+      b.upd = Math.max(a.upd || 0, b.upd || 0);
+      if (b.gone && !a.gone) delete b.gone;
+    }
+    var p = s.npcs[to], aka = (p.aka || []).concat(b ? (a.aka || []) : [], [from]);
+    p.aka = aka.filter(function (x, i) { return x && x !== to && aka.indexOf(x) === i; }).slice(-6);
+    delete s.npcs[from];
+    var si = s.scene.indexOf(from);
+    if (si >= 0) { if (s.scene.indexOf(to) >= 0) s.scene.splice(si, 1); else s.scene[si] = to; }
+    (s.items || []).forEach(function (it) { if (it.from === from) it.from = to; });
+    log(s, how === 'merge' ? '「' + from + '」就是' + to + '，兩筆人物資料已合併。' : from + '改稱' + to + '。');
+    return how;
   }
   function applyNpc(s, e, quiet) {
     var p = npc(s, e.name, quiet); if (!p) return null;
@@ -250,6 +290,10 @@ SIM.engine = (function () {
           if (e.name && !s.player.skills.some(function (k) { return k.name === e.name; })) s.pending.push({ kind: 'skill', e: e });
           break;
         case 'npc':
+          if (e.was && e.name && str(e.was, 12) !== str(e.name, 12)) {
+            var rw = renameNpc(s, e.was, e.name); if (rw) notes.push(str(e.was, 12) + '→' + str(e.name, 12));
+          }
+          if (e.name) e.name = realName(s, e.name);
           e._new = !s.npcs[str(e.name, 12)];
           applyNpc(s, e);
           break;
@@ -262,7 +306,7 @@ SIM.engine = (function () {
           if (f) notes.push(e.name + nd.name + (f > 0 ? '+' : '') + f);
           break;
         case 'scene':
-          var names = (Array.isArray(e.names) ? e.names : []).map(function (x) { return str(x, 12); }).filter(function (x) { return x && x !== s.player.name; });
+          var names = (Array.isArray(e.names) ? e.names : []).map(function (x) { return realName(s, x); }).filter(function (x) { return x && x !== s.player.name; });
           names.forEach(function (x) { npc(s, x); });
           s.scene = names.slice(0, 4);
           break;
@@ -326,7 +370,7 @@ SIM.engine = (function () {
   function npcLine(s, n) {
     var v = s.npcs[n]; if (!v) return n;
     var st = P().allNpcStats(s.pack).map(function (d) { return d.name + (v.st[d.key] | 0); }).join('、');
-    return n + '：' + [v.who, v.age ? v.age + '歲' : '', v.rel, st, v.desc].filter(Boolean).join('，');
+    return n + (v.aka && v.aka.length ? '（曾用名' + v.aka.join('、') + '）' : '') + '：' + [v.who, v.age ? v.age + '歲' : '', v.rel, st, v.desc].filter(Boolean).join('，');
   }
   function compact(s) {
     var p = s.player;
@@ -348,6 +392,7 @@ SIM.engine = (function () {
     if (rec.length) o['人物動向'] = rec;
     if (s.adult) { o['成人向'] = '開'; if (s.form && s.form.prefer) o['對象偏好'] = s.form.prefer; }
     if (s.dead) o['狀態'] = '已死亡';
+    if (s.fix) o['上回合更正'] = s.fix;
     return o;
   }
   /* 被提到才附：不在場的人物、物品、能力 */
@@ -355,7 +400,7 @@ SIM.engine = (function () {
     var out = [], here = s.scene || [];
     Object.keys(s.npcs).forEach(function (n) {
       if (here.indexOf(n) >= 0) return;
-      out.push({ a: [n], c: '相關人物', k: 'npc:' + n, l: npcLine(s, n) });
+      out.push({ a: [n].concat(s.npcs[n].aka || []), c: '相關人物', k: 'npc:' + n, l: npcLine(s, n) });
     });
     s.items.forEach(function (it) {
       out.push({ a: [it.name], c: '相關物品', k: 'item:' + it.name, l: it.name + '×' + it.n + '（' + it.cat + '）' + (it.desc ? '：' + it.desc : '') });
@@ -388,7 +433,7 @@ SIM.engine = (function () {
   return {
     timeLabel: timeLabel, statLabel: statLabel, statDef: statDef, hurtIdx: hurtIdx, parseTime: parseTime, advance: advance,
     create: create, applyWorld: applyWorld, commitDraft: commitDraft, resetValues: resetValues,
-    apply: apply, resolvePending: resolvePending, addItem: addItem, npc: npc, log: log,
+    apply: apply, resolvePending: resolvePending, addItem: addItem, npc: npc, log: log, renameNpc: renameNpc,
     compact: compact, pool: pool, brief: brief, migrate: migrate, npcLine: npcLine, die: die
   };
 })();

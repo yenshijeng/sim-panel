@@ -215,3 +215,5 @@ html.adult #tip,html.adult #toast{background:#120c0f}
 .cfTbl tr:first-child th{border-top:0;color:var(--gold)}
 .cfTbl th:first-child{color:var(--dim);font-weight:normal;white-space:nowrap;width:6.5em}
 .cfTag{display:inline-block;font-size:11px;padding:0 6px;margin-left:4px;border-radius:9px;background:var(--gold);color:#12161a;vertical-align:middle}
+/* 人物卡操作按鈕 */
+.npc-acts{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.npc-acts button{background:var(--bg);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:12px;cursor:pointer}.npc-acts button:hover{color:var(--ink)}
