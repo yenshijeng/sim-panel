@@ -560,10 +560,10 @@
     if (!rawConv) return toast('讀不到對話編號，不能上傳');
     if (otherCard(S)) return toast(OTHER_MSG);
     if (cloudBusy) return; cloudBusy = true;
-    var k = ck(), label = cloudLabel(S);
+    var k = ck(), label = cloudLabel(S), sa = S.savedAt;
     var put = function (code, base) {
       return CL.put(k, { mode: MODE, base: base, label: label, uSeen: userCnt, data: code }).then(function (r) {
-        if (r.ok) { CL.setVer(k, r.body.ver); cs.sig = code; cs.sigKey = k; cs.remote = null; clearTimeout(cs.t); cs.t = 0; cloudMark('ok'); toast('已上傳到雲端：' + label); return; }
+        if (r.ok) { CL.setVer(k, r.body.ver); syncAt(k, curRole, sa); cs.sig = code; cs.sigKey = k; cs.remote = null; clearTimeout(cs.t); cs.t = 0; cloudMark('ok'); toast('已上傳到雲端：' + label); return; }
         if (r.err === 'conflict') {
           var rm = r.body && r.body.remote;
           if (!rm) return put(code, 0);   /* 雲端那份已被刪掉：當新存檔 */
@@ -591,7 +591,7 @@
         if (S && !noAsk && !confirm('要用雲端的進度取代目前面板裡的角色嗎？\n雲端：' + (b.label || s.player.name) + '（' + when(b.updated) + '）')) return done();
         clearTimeout(cs.t); cs.t = 0;
         if (k === ck()) CL.setVer(k, b.ver);
-        if (applySave(s, '已從雲端載入：') && k === ck()) { cs.remote = null; cloudMark('ok'); }
+        if (applySave(s, '已從雲端載入：') && k === ck()) { clearTimeout(cs.t); cs.t = 0; cs.pre = null; syncAt(k, curRole, S.savedAt); cs.remote = null; cloudMark('ok'); }   /* 剛載入的就是雲端那份，不用再傳回去 */
         done();
       }).catch(function () { toast('雲端存檔無法讀取'); done(); });
     });
@@ -620,10 +620,10 @@
     });
   }
   /* ---------- 雲端存檔 P2：自動上傳、衝突、同步碼備份到 LunaTalk 頁面 ---------- */
-  var cs = { st: '', t: 0, sig: '', sigKey: '', remote: null, busy: false, msg: '' }, cloudAutoOn = true;
+  var cs = { st: '', t: 0, sig: '', sigKey: '', remote: null, busy: false, msg: '', pre: null }, cloudAutoOn = true;
   if (CL) ST.get('cloud.auto').then(function (v) { if (v === 0) cloudAutoOn = false; });
   /* 同步碼寫進面板儲存，並請載入器另存一份在 LunaTalk 頁面（瀏覽器封鎖面板儲存時，重新整理還找得回來） */
-  function setCloud(c) { clearTimeout(cs.t); cs.t = 0; cs.sig = ''; cs.sigKey = ''; cs.remote = null; cs.st = ''; return CL.setCode(c).then(function () { post({ t: 'cloud', code: CL.code() }); updCloud(); }); }
+  function setCloud(c) { clearTimeout(cs.t); cs.t = 0; cs.pre = null; cs.sig = ''; cs.sigKey = ''; cs.remote = null; cs.st = ''; return CL.setCode(c).then(function () { post({ t: 'cloud', code: CL.code() }); updCloud(); }); }
   /* 載入器每次通報對話時帶來頁面那份：面板沒有就用它；面板有、頁面沒有或不同，就把面板的寫過去 */
   function cloudHost(h) {
     if (!CL || DEMO) return;
@@ -655,14 +655,38 @@
     clearTimeout(cs.t);
     if (cs.st !== 'up') cloudMark('wait');
     cs.t = setTimeout(function () { cloudAuto(); }, now ? 50 : (window.LT_CLOUD_DELAY || 10000));   /* LT_CLOUD_DELAY：測試用 */
+    if (!now) cloudPrep();
+  }
+  /* 這台上次和雲端同步時的存檔時間（依卡片、對話記）：重新整理後用來判斷有沒有還沒上傳的進度 */
+  function atKey(k, role) { return 'cloud.at.' + (role || curRole || '') + '.' + k; }
+  function syncAt(k, role, sa) { if (sa) ST.set(atKey(k, role), sa); }
+  /* 先把要上傳的內容準備好（壓縮、版本號）：離開頁面時來不及做這些，只能直接送。
+     keepalive 有 64KB 上限，附立繪太大就準備不附立繪的版本，之後正常上傳會再補 */
+  function cloudPrep() {
+    if (!cloudReady()) return;
+    var snap = S, sa = S.savedAt, k = ck(), role = curRole, label = cloudLabel(S), uc = userCnt;
+    var keep = function (code) {
+      CL.ver(k, role).then(function (base) {
+        if (S === snap && S.savedAt === sa && k === ck()) cs.pre = { k: k, role: role, label: label, uc: uc, sa: sa, code: code, base: base };
+      });
+    };
+    cs.pre = null;
+    expCode(function (code) { if (code.length < 58000) keep(code); else expCode(keep, false, snap); }, true, snap);
+  }
+  /* 上傳結果（自動上傳、離開頁面時送出共用） */
+  function cloudDone(r, k, role, code, sa) {
+    if (r.ok) { CL.setVer(k, r.body.ver, role); syncAt(k, role, sa); if (k === ck()) { cs.sig = code; cs.sigKey = k; cloudMark('ok'); } return; }
+    if (k !== ck()) return;
+    if (r.err === 'conflict') { cs.remote = r.body.remote; cloudMark('conflict'); return; }
+    cloudMark('err', LTCloud.msg(r.err));
   }
   /* 實際上傳。抓住當下的存檔、對話與卡片，換對話途中送出也不會寫錯位置 */
   function cloudAuto(keep) {
     clearTimeout(cs.t); cs.t = 0;
     if (!cloudReady()) return;
     if (cs.busy) { cs.t = setTimeout(function () { cloudAuto(); }, 3000); return; }
-    var snap = S, k = ck(), role = curRole, label = cloudLabel(S), uc = userCnt;
-    cs.busy = true; cloudMark('up');
+    var snap = S, sa = S.savedAt, k = ck(), role = curRole, label = cloudLabel(S), uc = userCnt;
+    cs.busy = true; cs.pre = null; cloudMark('up');
     var fin = function () { cs.busy = false; };
     expCode(function (code) {
       if (code === cs.sig && k === cs.sigKey) { fin(); if (k === ck()) cloudMark('ok'); return; }
@@ -674,10 +698,7 @@
         });
       }).then(function (r) {
         fin();
-        if (r.ok) { CL.setVer(k, r.body.ver, role); if (k === ck()) { cs.sig = code; cs.sigKey = k; cloudMark('ok'); } return; }
-        if (k !== ck()) return;
-        if (r.err === 'conflict') { cs.remote = r.body.remote; cloudMark('conflict'); return; }
-        cloudMark('err', LTCloud.msg(r.err));
+        cloudDone(r, k, role, code, sa);
       }, function () { fin(); if (k === ck()) cloudMark('err', LTCloud.msg('net')); });
     }, true, snap);
   }
@@ -685,7 +706,7 @@
   function cloudSwitch() {
     if (cs.t && cs.st === 'wait' && cloudReady()) cloudAuto();
     else clearTimeout(cs.t);
-    cs.t = 0; cs.sig = ''; cs.sigKey = ''; cs.remote = null; cs.st = ''; updCloud();
+    cs.t = 0; cs.sig = ''; cs.sigKey = ''; cs.remote = null; cs.st = ''; cs.pre = null; updCloud();
   }
   /* 讀到本機存檔後：雲端那份的版本和這台上次同步的不同（別的裝置玩過）→ 問要用哪一份 */
   function cloudCheck() {
@@ -699,7 +720,14 @@
         if (!x) { cloudMark(''); if (cloudAutoOn) cloudSoon(true); return; }
         CL.ver(k).then(function (base) {
           if (k !== ck()) return;
-          if (x.ver === base) { cloudMark('ok'); return; }
+          if (x.ver === base) {
+            /* 雲端沒被別台動過；這台若有還沒傳上去的進度（上次離開前沒送到），現在補傳 */
+            ST.get(atKey(k)).then(function (a) {
+              if (k !== ck() || !S) return;
+              if (cloudAutoOn && S.savedAt && (a || 0) < S.savedAt) cloudSoon(true); else cloudMark('ok');
+            });
+            return;
+          }
           cs.remote = x; cloudMark('conflict');
           if ($('modal').hidden || !$('modal').dataset.lock) openConflict();   /* 鎖住的視窗（建立世界等）不打斷 */
         });
@@ -749,7 +777,19 @@
     $('cfLater').onclick = closeModal;
   }
   /* 離開頁面、切到背景：有排著的上傳就立刻送 */
-  function cloudFlush() { if (cs.t && cs.st === 'wait') cloudAuto(true); }
+  /* 頁面可能馬上被關掉：用事先準備好的內容直接送（keepalive），不再壓縮或讀版本號。沒準備好才退回一般流程 */
+  function cloudFlush() {
+    if (!(cs.t && cs.st === 'wait')) return;
+    var p = cs.pre;
+    if (!p || cs.busy || !S || p.sa !== S.savedAt || p.k !== ck() || !cloudReady()) { cloudAuto(true); return; }
+    clearTimeout(cs.t); cs.t = 0; cs.pre = null; cs.busy = true; cloudMark('up');
+    var go = function (b0) { return CL.put(p.k, { mode: MODE, base: b0, label: p.label, uSeen: p.uc, data: p.code }, { role: p.role, keep: true }); };
+    go(p.base).then(function (r) {
+      if (!r.ok && r.err === 'conflict' && r.body && !r.body.remote) return go(0);
+      return r;
+    }).then(function (r) { cs.busy = false; cloudDone(r, p.k, p.role, p.code, p.sa); },
+      function () { cs.busy = false; if (p.k === ck()) cloudMark('err', LTCloud.msg('net')); });
+  }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') cloudFlush(); });
   window.addEventListener('pagehide', cloudFlush);
 

@@ -1,7 +1,8 @@
 """雲端存檔 P2 測試（2026-12-12）：python3 -I test/cloud_auto.py <repo>
 假 Worker（攔截 https://lt-save.chicofy.workers.dev），自動上傳延遲縮成 600ms（window.LT_CLOUD_DELAY）。
 測：自動上傳與合併、頂欄雲朵狀態、同步碼備份到 LunaTalk 頁面、換裝置提示、
-別的裝置玩過時跳選擇（用雲端／用這台）、自動上傳遇到衝突不覆蓋、換對話先補送、離開頁面立刻送、關閉自動上傳。"""
+別的裝置玩過時跳選擇（用雲端／用這台）、自動上傳遇到衝突不覆蓋、換對話先補送、離開頁面立刻送、關閉自動上傳。
+12-12 真站實測後補：離開頁面要在同一輪送出 keepalive、重新打開時補傳沒送到的進度、從雲端載入後不回傳。"""
 import sys, json, threading, http.server, functools, urllib.parse
 from playwright.sync_api import sync_playwright
 repo = sys.argv[1]
@@ -194,6 +195,41 @@ with sync_playwright() as p:
     fr4.wait_for_timeout(1500)
     check('成人版卡自動上傳到自己的位置', rec('conv:c1', R_ADULT) and rec('conv:c1', R_ADULT)['mode'] == 'adult' and all(x['role'] == R_ADULT for x in LOG if x['method'] == 'POST' and x['role'] != R_ALL))
     check('全年齡卡那份沒被動到', name(fr) == '甲角色' and rec('conv:c1')['mode'] == 'all')
+
+    # ===== 真站實測（12-12）發現的三個缺口 =====
+    C = device(b)
+    fr5 = panel(C, 'all', R_ALL, 'c5', 3, CODE)
+    imp(fr5, fr5.evaluate(MK, ['all', R_ALL, '丙角色']))
+    fr5.wait_for_timeout(1500)
+    check('（c5）匯入後上傳第一版', rec('conv:c5') and rec('conv:c5')['ver'] >= 1, rec('conv:c5'))
+    v5 = rec('conv:c5')['ver']
+    # 1. 離開頁面：真的關頁時沒有時間壓縮、讀版本號，要在同一輪就把 keepalive 請求送出
+    fr5.evaluate('window.LT_CLOUD_DELAY = 60000'); tick(fr5); fr5.wait_for_timeout(800)
+    sent = fr5.evaluate("""async () => {
+      var L = [], of = window.fetch;
+      window.fetch = function (u, i) { if (String(u).indexOf('lt-save') >= 0) L.push(!!(i && i.keepalive)); return of.apply(this, arguments); };
+      window.dispatchEvent(new Event('pagehide'));
+      for (var k = 0; k < 20; k++) await Promise.resolve();   /* 只給微任務，不給計時器與 IndexedDB 的回呼 */
+      window.fetch = of; return L; }""")
+    check('離開頁面：同一輪就送出 keepalive 上傳（不等壓縮與讀版本號）', sent == [True], sent)
+    fr5.wait_for_timeout(800)
+    check('離開頁面送出的進度到了雲端', rec('conv:c5')['ver'] == v5 + 1 and cloudBtn(fr5) == '☁ ✓', (v5, rec('conv:c5')['ver'], cloudBtn(fr5)))
+    # 2. 上次離開前沒送到（網路斷、頁面被砍）：重新打開時雲端版本沒變，但這台有較新的進度 → 補傳
+    tick(fr5); fr5.wait_for_timeout(800)
+    fr5.evaluate("() => { window.fetch = function () { return Promise.reject(new TypeError('offline')); }; window.dispatchEvent(new Event('pagehide')); }")
+    fr5.wait_for_timeout(600)
+    v5 = rec('conv:c5')['ver']
+    fr5 = panel(C, 'all', R_ALL, 'c5', 3, CODE)
+    fr5.wait_for_timeout(1500)
+    check('重新打開：雲端同版但這台有沒傳上去的進度 → 自動補傳', rec('conv:c5')['ver'] == v5 + 1 and cloudBtn(fr5) == '☁ ✓', (v5, rec('conv:c5')['ver'], cloudBtn(fr5)))
+    n = len(posts('conv:c5'))
+    fr5 = panel(C, 'all', R_ALL, 'c5', 3, CODE); fr5.wait_for_timeout(1500)
+    check('再打開一次：已同步就不重傳', len(posts('conv:c5')) == n and cloudBtn(fr5) == '☁ ✓', (len(posts('conv:c5')) - n, cloudBtn(fr5)))
+    # 3. 從雲端載入後不再把同一份傳回去（否則版本號 +1，原本那台下次會誤報衝突）
+    fr5.evaluate("() => document.querySelector('[data-a=\"menu\"]').click()"); fr5.wait_for_selector('#cDown')
+    n = len(posts('conv:c5')); v5 = rec('conv:c5')['ver']
+    click(fr5, '#cDown', 2000)
+    check('從雲端載入後不會把同一份再傳回去', len(posts('conv:c5')) == n and rec('conv:c5')['ver'] == v5 and cloudBtn(fr5) == '☁ ✓', (len(posts('conv:c5')) - n, cloudBtn(fr5)))
     b.close()
 print('\n'.join(results))
 print('pageerror:', errs if errs else '無')
