@@ -1,4 +1,4 @@
-/* lt-cloud v0.1：雲端存檔用戶端（共用模組，正本在 sim-panel；P3 會讓修仙、異世界迷宮等面板沿用）
+/* lt-cloud v0.2（P2：可指定 role、離開頁面時 keepalive 上傳）：雲端存檔用戶端（共用模組，正本在 sim-panel；P3 會讓修仙、異世界迷宮等面板沿用）
  * 後端：Cloudflare Worker lt-save（https://lt-save.chicofy.workers.dev），規格見專案「共用模組/雲端存檔_規格_v0.1.md」
  * 身分：同步碼（16 碼 Crockford Base32），只放在 header X-Sync-Code，伺服器只存雜湊
  * 不能跨卡讀檔：每個請求都帶 role（卡片 roleId），伺服器只讀寫同一張卡的紀錄
@@ -43,9 +43,11 @@ window.LTCloud = (function () {
     }
     function setCode(c) { code = norm(c); loaded = Promise.resolve(code); return code ? ST.set('cloud.code', code) : ST.del('cloud.code'); }
     /* 回傳 {ok:true, body} 或 {ok:false, err, status, body} */
-    function req(method, path, q, body) {
+    /* o.role：指定卡片（換對話前補送上一個對話用）；o.keep：離開頁面時用 keepalive，資料小於 60KB 才有效 */
+    function req(method, path, q, body, o) {
+      o = o || {};
       return load().then(function () {
-        var role = roleOf();
+        var role = o.role || roleOf();
         if (path !== '/v1/ping') {
           if (!code) return { ok: false, err: 'no_code' };
           if (!role) return { ok: false, err: 'no_role' };
@@ -54,7 +56,7 @@ window.LTCloud = (function () {
         if (q) { q.game = game; q.role = role; for (var k in q) qs.push(k + '=' + encodeURIComponent(q[k])); url += '?' + qs.join('&'); }
         var h = { 'X-Sync-Code': code };
         var init = { method: method, headers: h, cache: 'no-store' };
-        if (body) { body.game = game; body.role = role; h['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+        if (body) { body.game = game; body.role = role; h['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); if (o.keep && init.body.length < 60000) init.keepalive = true; }
         var ac = typeof AbortController !== 'undefined' ? new AbortController() : null, to = 0;
         if (ac) { init.signal = ac.signal; to = setTimeout(function () { ac.abort(); }, 12000); }
         return fetch(url, init).then(function (r) {
@@ -66,7 +68,7 @@ window.LTCloud = (function () {
       });
     }
     /* 本機記住每份雲端存檔上次同步的版本號（衝突判斷用）。依卡片分開記 */
-    function vk(key) { return 'cloud.ver.' + (roleOf() || '') + '.' + key; }
+    function vk(key, role) { return 'cloud.ver.' + (role || roleOf() || '') + '.' + key; }
     return {
       load: load,
       code: function () { return code; },
@@ -74,10 +76,10 @@ window.LTCloud = (function () {
       ping: function () { return req('GET', '/v1/ping'); },
       list: function () { return req('GET', '/v1/list', {}); },
       get: function (key) { return req('GET', '/v1/save', { key: key }); },
-      put: function (key, d) { return req('POST', '/v1/save', null, { key: key, mode: d.mode || '', base: d.base | 0, label: d.label || '', uSeen: d.uSeen | 0, data: d.data }); },
+      put: function (key, d, o) { return req('POST', '/v1/save', null, { key: key, mode: d.mode || '', base: d.base | 0, label: d.label || '', uSeen: d.uSeen | 0, data: d.data }, o); },
       del: function (key) { return req('DELETE', '/v1/save', { key: key }); },
-      ver: function (key) { return ST.get(vk(key)).then(function (v) { return v | 0; }); },
-      setVer: function (key, v) { return v ? ST.set(vk(key), v) : ST.del(vk(key)); }
+      ver: function (key, role) { return ST.get(vk(key, role)).then(function (v) { return v | 0; }); },
+      setVer: function (key, v, role) { return v ? ST.set(vk(key, role), v) : ST.del(vk(key, role)); }
     };
   }
   return { create: create, genCode: genCode, norm: norm, fmt: fmt, msg: msg, API: API };

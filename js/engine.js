@@ -117,7 +117,7 @@ SIM.engine = (function () {
       .map(function (n) { return str(n.name, 12); }).slice(0, 4);
     if (!s.scene.length && cand.length && cand[0].here !== false) s.scene = [str(cand[0].name, 12)];
     s.hook = d.hook || '';
-    s.phase = 'play';
+    s.phase = 'play'; s.turns = 0;   /* 套用過的回合數，app.js 每套用一次 AI 事件 +1 */
     delete s.draft;
     log(s, '踏入「' + s.pack.name + '」。');
     return s;

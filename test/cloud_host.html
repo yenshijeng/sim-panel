@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>雲端存檔測試宿主</title>
+<iframe id="f" style="width:1200px;height:760px;border:0"></iframe>
+<script>
+var q = new URLSearchParams(location.search);
+var f = document.getElementById('f');
+f.src = '../index.html?mode=' + (q.get('mode') || 'all');
+window.got = [];   /* 面板送給載入器的訊息 */
+window.addEventListener('message', function (e) { var d = e.data; if (d && d.lt === 1 && d.t === 'cloud') got.push(d); });
+window.sendConv = function (id, u, role, cloud) { f.contentWindow.postMessage({ lt: 1, t: 'conv', id: id, u: u, run: '', bak: '', role: role, cloud: cloud || '' }, '*'); };
+</script>

@@ -68,6 +68,13 @@ def panel(pg, mode, role, conv, u):
         pg.wait_for_timeout(200)
         fr = next((x for x in pg.frames if 'index.html' in x.url), None)
         if fr and fr.evaluate('!!window.SIM && !!SIM.store && !!window.LTCloud'): break
+    fr.evaluate("() => SIM.store.set('cloud.auto', 0)")   # P1 測試只測手動；自動上傳另見 cloud_auto.py
+    if not fr.evaluate("() => window.__noauto"):
+        pg.reload()
+        for _ in range(40):
+            pg.wait_for_timeout(200)
+            fr = next((x for x in pg.frames if 'index.html' in x.url), None)
+            if fr and fr.evaluate('!!window.SIM && !!SIM.store && !!window.LTCloud'): break
     pg.evaluate(f"sendConv('{conv}', {u}, '{role}')"); pg.wait_for_timeout(900)
     return fr
 

@@ -209,3 +209,9 @@ html.adult #tip,html.adult #toast{background:#120c0f}
 .cloud input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .cloudList{width:100%;border-collapse:collapse;font-size:14px}
 .cloudList td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle}
+#tCloud.warn{border-color:var(--gold);color:var(--gold)}
+.cfTbl{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+.cfTbl th,.cfTbl td{border-top:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+.cfTbl tr:first-child th{border-top:0;color:var(--gold)}
+.cfTbl th:first-child{color:var(--dim);font-weight:normal;white-space:nowrap;width:6.5em}
+.cfTag{display:inline-block;font-size:11px;padding:0 6px;margin-left:4px;border-radius:9px;background:var(--gold);color:#12161a;vertical-align:middle}
