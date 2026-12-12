@@ -596,25 +596,27 @@
       }).catch(function () { toast('雲端存檔無法讀取'); done(); });
     });
   }
-  function cloudList() {
-    var box = $('cListBox'); if (!box) return;
+  /* 雲端清單：box 預設是選單裡的 cListBox；pick＝挑一份接到這個對話（建立世界畫面、沒有角色時用，不顯示刪除） */
+  function cloudList(boxId, pick) {
+    boxId = typeof boxId === 'string' ? boxId : 'cListBox';
+    var box = $(boxId); if (!box) return;
     box.innerHTML = '<p class="small">讀取中…</p>';
     CL.list().then(function (r) {
-      if (!$('cListBox')) return;
+      if (!$(boxId)) return;
       if (!r.ok) { box.innerHTML = '<p class="small">' + esc(LTCloud.msg(r.err)) + '</p>'; return; }
       var it = r.body.items || [];
       if (!it.length) { box.innerHTML = '<p class="small">這張卡在雲端還沒有存檔。</p>'; return; }
       box.innerHTML = '<table class="cloudList">' + it.map(function (x, i) {
         return '<tr><td>' + esc(x.label || x.key) + (x.key === ck() ? ' <small>（這個對話）</small>' : '') + '<br><small>' + esc(when(x.updated)) + '・' + Math.max(1, Math.round(x.size / 1024)) + ' KB</small></td>' +
-          '<td style="white-space:nowrap"><button class="btn sm" data-cl="' + i + '">載入</button> <button class="btn sm" data-cd="' + i + '">刪除</button></td></tr>';
+          '<td style="white-space:nowrap"><button class="btn sm' + (pick ? ' pri' : '') + '" data-cl="' + i + '">載入</button>' + (pick ? '' : ' <button class="btn sm" data-cd="' + i + '">刪除</button>') + '</td></tr>';
       }).join('') + '</table><p class="small">「載入」會把那份進度接到這個對話。</p>';
       box.onclick = function (e) {
         var t = e.target, i;
-        if (t.dataset.cl !== undefined) cloudLoad(it[+t.dataset.cl].key);
+        if (t.dataset.cl !== undefined) cloudLoad(it[+t.dataset.cl].key, !!pick);
         else if (t.dataset.cd !== undefined) {
           i = +t.dataset.cd;
           if (!confirm('刪除雲端存檔「' + (it[i].label || it[i].key) + '」？刪除後不能復原。')) return;
-          CL.del(it[i].key).then(function (d) { if (!d.ok) return toast(LTCloud.msg(d.err)); if (it[i].key === ck()) CL.setVer(ck(), 0); toast('已刪除雲端存檔'); cloudList(); });
+          CL.del(it[i].key).then(function (d) { if (!d.ok) return toast(LTCloud.msg(d.err)); if (it[i].key === ck()) CL.setVer(ck(), 0); toast('已刪除雲端存檔'); cloudList(boxId, pick); });
         }
       };
     });
@@ -793,6 +795,26 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') cloudFlush(); });
   window.addEventListener('pagehide', cloudFlush);
 
+  /* 建立世界畫面、「這個對話還沒有角色」用：列出這張卡所有雲端存檔，挑一份接到這個對話（換裝置開新對話時用）。back＝返回原本的畫面 */
+  function openCloudPick(back) {
+    modal('<h3>從雲端載入</h3><div id="cPickBox" class="cloud"></div><p><button class="btn" id="cpBack">返回</button></p>', !!$('modal').dataset.lock);
+    $('cpBack').onclick = back;
+    CL.load().then(function (c) {
+      var box = $('cPickBox'); if (!box) return;
+      if (!c) {
+        box.innerHTML = '<p class="small">這台裝置還沒有同步碼。在原本的裝置打開 ☰ →「雲端存檔」複製同步碼，貼在這裡。</p>' +
+          '<p><input id="cIn" maxlength="24" placeholder="同步碼" style="width:14em"> <button class="btn sm" id="cSet">使用這組同步碼</button></p>';
+        $('cSet').onclick = function () {
+          var nc = LTCloud.norm($('cIn').value);
+          if (!nc) return toast('同步碼格式不對（16 個英數字）');
+          setCloud(nc).then(function () { openCloudPick(back); });
+        };
+        return;
+      }
+      box.innerHTML = '<div id="cPickList"></div>';
+      cloudList('cPickList', true);
+    });
+  }
   function openNoSave() {
     ST.get('last.' + MODE).then(function (last) {
       if (last && last.role && curRole && last.role !== curRole) last = null; /* 另一張卡留下的，不提供沿用 */
@@ -803,12 +825,12 @@
       /* 換裝置：這台有同步碼 → 查雲端有沒有這個對話的進度；沒有同步碼 → 提供輸入 */
       if (CL && rawConv) CL.load().then(function (c) {
         var p = $('nsCloud'); if (!p) return;
-        if (!c) { p.innerHTML = '<button class="btn" id="nsCode">輸入同步碼（雲端存檔）</button>'; $('nsCode').onclick = openMenu; return; }
+        if (!c) { p.innerHTML = '<button class="btn" id="nsCode">從雲端載入（輸入同步碼）</button>'; $('nsCode').onclick = function () { openCloudPick(openNoSave); }; return; }
         CL.list().then(function (r) {
           var p2 = $('nsCloud'); if (!p2 || !r.ok) return;
           var x = (r.body.items || []).filter(function (i) { return i.key === ck(); })[0];
           if (x) { p2.innerHTML = '<button class="btn pri" id="nsCl">從雲端載入：' + esc(x.label || '這個對話') + '（' + esc(when(x.updated)) + '）</button>'; $('nsCl').onclick = function () { cloudLoad(ck()); }; }
-          else if ((r.body.items || []).length) { p2.innerHTML = '<button class="btn" id="nsCl">從雲端清單挑一份</button>'; $('nsCl').onclick = function () { openMenu(); setTimeout(cloudList, 150); }; }
+          else if ((r.body.items || []).length) { p2.innerHTML = '<button class="btn" id="nsCl">從雲端清單挑一份（' + r.body.items.length + ' 份）</button>'; $('nsCl').onclick = function () { openCloudPick(openNoSave); }; }
         });
       });
       if (last) $('nsLast').onclick = function () {
@@ -830,6 +852,7 @@
   function openCreate() {
     cf = cf || { type: F.types[0], core: '', name: '', gender: '男', age: '', who: '', gen: 'ai', look: '', ability: '', scene: F.scenes[0], tone: F.tones[0], traits: [], prefer: MODE === 'adult' ? F.prefers[0] : '' };
     var h = '<div class="cc"><h3>建立你的世界</h3>' +
+      (CL && !DEMO ? '<p class="small">在別的裝置玩過、想接著玩？<button class="btn sm" id="cfCloud" type="button">從雲端載入</button></p>' : '') +
       '<div class="fld"><label>世界類型</label>' + sel('cfType', F.types, cf.type) + '</div>' +
       '<div class="fld"><label>世界核心設定 <small>（作品名、時代、你想要的世界觀；可留空讓 AI 決定）</small></label><textarea id="cfCore" rows="2" maxlength="300" placeholder="例如：銀河英雄傳說，萊因哈特崛起前的帝國">' + esc(cf.core) + '</textarea></div>' +
       '<div class="row3"><div class="fld"><label>角色名</label><input id="cfName" maxlength="12" value="' + esc(cf.name) + '"></div>' +
@@ -855,6 +878,7 @@
       if (e.target.id === 'cfAll') { keepForm(); cf.traits = cf.traits.length === FL.traits.length ? [] : FL.traits.slice(); openCreate(); return; }
       var t = e.target.closest('[data-t]'); if (t) { keepForm(); var i = cf.traits.indexOf(t.dataset.t); if (i >= 0) cf.traits.splice(i, 1); else cf.traits.push(t.dataset.t); openCreate(); }
     };
+    if ($('cfCloud')) $('cfCloud').onclick = function () { keepForm(); openCloudPick(openCreate); };
     if ($('cfModel')) { cfModelTxt(); $('cfModel').onclick = function () { LTModelUI.open(); }; }
     $('cfGo').onclick = function () {
       keepForm();
