@@ -1,5 +1,5 @@
 (function(){
-/* 萬界面板模擬器 載入器 v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
+/* 萬界面板模擬器 載入器 v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
 var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1.'+MODE,BRK='sim.brief.v2.'+MODE,BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
@@ -63,11 +63,16 @@ if(go){var clk=function(){var b=document.querySelector('[data-lt="send"]');if(b)
 if(!keep)setOpen(false);return '已填入輸入框，請按送出'}
 /* AI 事件區塊 */
 var RX=/"protocol"\s*:\s*"sim\/v1"/;
-function scan(){if(!ready)return;
+/* 畫面是否停在對話底部附近（往上捲看舊劇情時，平台會補載舊訊息、也可能卸掉底部訊息，這時不收事件、不判斷回溯） */
+function atEnd(){var a=allMsgs(),m=a[a.length-1];if(!m)return true;var e=m.parentElement,d;while(e&&e!==document.body&&e!==document.documentElement){var o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight+20)return e.scrollHeight-e.scrollTop-e.clientHeight<Math.max(1200,e.clientHeight*2);e=e.parentElement}
+d=document.scrollingElement||document.documentElement;if(d&&d.scrollHeight>d.clientHeight+20)return d.scrollHeight-d.scrollTop-d.clientHeight<Math.max(1200,d.clientHeight*2);return true}
+/* 可以收事件的 AI 回覆：倒數第二則玩家訊息之後的（最新一回合，加上前一回合以免玩家很快送出下一句而漏收） */
+function evFrom(all){var n=0;for(var j=all.length-1;j>=0;j--){if(isUser(all[j])&&++n===2)return j}return -1}
+function scan(){if(!ready||!atEnd())return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.sim-ev')).filter(function(c){return !root.contains(c)});
-var w=welc(),W=w.el;
+var w=welc(),W=w.el,F=evFrom(w.all);
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return;
-var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;
+var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;if(mm&&w.all.indexOf(mm)<=F)return;
 var k=evKey(c,mm);if(seen[k]||wait[k])return;wait[k]=1;send({t:'events',id:k,text:t,pu:mm?puOf(mm,w.all):''})})}
 /* 回溯／重說／改寫偵測（共用模組 LTRewind，正本在 xiuxian-panel）：events 帶 pu（前一則玩家訊息＋再前一則 AI 開頭的指紋），每秒算畫面上的指紋清單，穩定 3 秒才送 tl */
 function evNode(m){var a=[].slice.call(m.querySelectorAll('pre code,.sim-ev'));for(var i=0;i<a.length;i++){var c=a[i],t=c.textContent||'';if(t.indexOf(OPN)>=0)continue;if(RX.test(t)||((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return c}return null}
@@ -75,7 +80,7 @@ function evKey(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(
 function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
 function uFp(m){return 'u'+djb(nrm(userText(m)))}
 function puOf(mm,all){var i=all.indexOf(mm);if(i<0)return '';var j=i-1;while(j>=0&&!isUser(all[j]))j--;if(j<0)return '';var p=j-1;while(p>=0&&isUser(all[p]))p--;var ph=p>=0?(all[p].textContent||'').replace(/\s+/g,'').slice(0,160):'';return String(djb(nrm(userText(all[j]))+'|'+ph))}
-var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting)return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
+var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting||!atEnd())return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
 all.forEach(function(m){if(isUser(m)){var t=userText(m);if(t)list.push(uFp(m))}else{var c=evNode(m);if(c)list.push(evKey(c,m))}});
 if(!list.length)return;var sig=cvId+'|'+list.join(',');if(sig!==tlSig){tlSig=sig;tlN=0;return}if(++tlN<3||sig===tlSent)return;tlSent=sig;send({t:'tl',conv:cvId,list:list})}
 function loreAdd(A,t){var keys=(A.lk||[]).slice(),pool=A.pool||[];if(!pool.length)return{obj:A.obj,keys:keys};var x=String(t||'').replace(/[​\s]/g,''),hit=pool.filter(function(e){return (e.a||[]).some(function(k){return k&&k.length>=2&&x.indexOf(k)>=0})}).slice(0,A.mx||6);if(!hit.length)return{obj:A.obj,keys:keys};

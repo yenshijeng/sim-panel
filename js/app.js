@@ -158,8 +158,11 @@
       E.applyWorld(S, w); S.awaitWorld = 0; save(); render(); openConfirm();
       return;
     }
+    /* 已經套用過的回覆不重套（換裝置、雲端載入、重新整理後載入器沒記到時） */
+    if ((S.evd || []).indexOf(d.id) >= 0) { post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
     RW.beforeEvents({ id: d.id, pu: d.pu });
     var r = E.apply(S, j.events);
+    S.evd = (S.evd || []).concat(d.id).slice(-40);
     S.turns = (S.turns | 0) + 1;   /* 這份存檔套用過幾回合（雲端衝突時比較進度用；回溯會跟著退回） */
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
