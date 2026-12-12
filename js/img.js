@@ -47,12 +47,15 @@ SIM.img = (function () {
     pump();
   }
   /* obj[key] = { url, st: pend|ok|fail, tries, at } ；網址變了（例如突破換造型）就重畫 */
+  /* 舊版的錯：圖片缺資料（匯入存檔碼後 NPC 圖被拿掉）或上次沒畫完（重新整理前還在排隊）時，
+     先把狀態改成 pend，下一行又因為「已經是 pend」直接 return，結果永遠不會排進隊伍、也不會重畫 */
   function need(obj, key, u, tag, w) {
     var c = obj[key];
-    if (c && c.st === 'ok' && (c.v !== VER || (!c.data && !c.src))) { c.st = 'pend'; c.tries = 0; c.lim = 0; }
-    if (c && c.url === u && (c.st === 'ok' || c.st === 'pend' || (c.st === 'fail' && c.tries >= MAXTRY))) return;
-    if (!c || c.url !== u) obj[key] = c = { url: u, st: 'pend', tries: 0, at: 0, prev: c && c.st === 'ok' && c.v === VER ? (c.data || c.src || '') : (c && c.prev && c.prev.indexOf('data:') === 0 ? c.prev : '') };
-    else c.st = 'pend';
+    if (c && c.url === u) {
+      if (c.st === 'ok' && c.v === VER && (c.data || c.src)) return;
+      if (c.st === 'fail' && c.tries >= MAXTRY) return;
+      if (c.st !== 'pend') { c.st = 'pend'; c.tries = 0; c.lim = 0; c.at = 0; }
+    } else obj[key] = c = { url: u, st: 'pend', tries: 0, at: 0, prev: c && c.st === 'ok' && c.v === VER ? (c.data || c.src || '') : (c && c.prev && c.prev.indexOf('data:') === 0 ? c.prev : '') };
     c.w = w || 256;
     if (!q.some(function (j) { return j.c === c; })) q.push({ c: c, tag: tag });
   }
