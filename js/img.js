@@ -7,14 +7,29 @@ SIM.ART = {
   portrait: 'single person, upper body portrait, facing viewer, simple blurred background',
   item: 'single object, game item icon, centered, dark plain background'
 };
-/* 全年齡卡：外觀描述裡的裸露字眼一律拿掉，改補「穿著整齊」（沿用修仙大世界的過濾規則） */
-SIM.ART.nude = /\b(completely |fully |half[- ]?|semi[- ]?|partially )?(nude|nudity|naked|unclothed|undressed|topless|bottomless|shirtless|nsfw)\b|\b(bare|exposed|visible|uncovered) (breasts?|chest|nipples?|body|skin|torso|buttocks|butt|genitals?)\b|\b(breasts?|nipples?|genitals?|buttocks) (exposed|visible|bare|uncovered)\b|\b(nipples?|areolae?|genitals?|pubic( hair)?|vulva|penis|vagina)\b|\b(see[- ]?through|transparent|sheer)\b(?= (silk|gauze|fabric|cloth|clothes|clothing|dress|robes?|gown|veil|garment|top|blouse|shirt|skirt))|\b(wearing nothing|without (any )?cloth(es|ing)|no cloth(es|ing)|clothes (off|removed)|robe (slipping|falling) off\w*( (her|his|the) shoulders?)?)\b|全裸|半裸|赤裸|赤身裸體|赤身|裸體|裸露|裸身|裸|露點|露胸|露乳|乳頭|乳暈|下體|私處|一絲不掛|脫光|不穿衣服?|沒穿衣服|透明|透視|半透/gi;
+/* 裸露與性行為字眼：兩張卡都拿掉（作者 12-14 定案：成人版的圖可以性感，但不露點、不畫性行為）。
+   全年齡卡補「穿著整齊」；成人版補「有穿衣服」，泳裝、內衣、貼身衣物這類性感字眼保留 */
+SIM.ART.nude = /\b(completely |fully |half[- ]?|semi[- ]?|partially )?(nude|nudity|naked|unclothed|undressed|topless|bottomless|shirtless|nsfw)\b|\b(bare|exposed|visible|uncovered) (breasts?|chest|nipples?|body|skin|torso|buttocks|butt|genitals?)\b|\b(breasts?|nipples?|genitals?|buttocks) (exposed|visible|bare|uncovered)\b|\b(nipples?|areolae?|genitals?|pubic( hair)?|vulva|penis|vagina)\b|\b(see[- ]?through|transparent|sheer)\b(?= (silk|gauze|fabric|cloth|clothes|clothing|dress|robes?|gown|veil|garment|top|blouse|shirt|skirt))|\b(wearing nothing|without (any )?cloth(es|ing)|no cloth(es|ing)|clothes (off|removed)|robe (slipping|falling) off\w*( (her|his|the) shoulders?)?)\b|裸體主義|天體|全裸|半裸|赤裸|赤身裸體|赤身|裸體|裸露|裸身|裸|露點|露胸|露乳|乳頭|乳暈|下體|私處|一絲不掛|脫光|不穿衣服?|沒穿衣服|透明|透視|半透|\b(nudes|nudist|nudists|nudism|naturist|naturists|naturism)\b|\b(sex|sexual|sexually|intercourse|erotic|erotica|explicit|porn\w*|hentai|lewd|uncensored|r-?18|orgasm\w*|masturbat\w*|aroused|cum|semen|ejaculat\w*)\b|做愛|性交|色情|情色/gi;
 SIM.ART.clean = function (t, item) {
   t = String(t || ''); SIM.ART.nude.lastIndex = 0;
   if (!SIM.ART.nude.test(t)) return t;
   SIM.ART.nude.lastIndex = 0;
   t = t.replace(SIM.ART.nude, '').replace(/\s*,(\s*,)+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[\s,，、]+|[\s,，、]+$/g, '');
   return item ? t : (t ? t + ', ' : '') + 'fully clothed, modest clothing covering the body';
+};
+/* 成人版：一樣刪裸露與性行為字眼；偏年輕的字眼也刪掉並補「成年人」，避免畫成看起來未成年的人物 */
+SIM.ART.young = /\b(loli\w*|shota\w*|child|children|childlike|childish|kids?|toddler|infant|baby[- ]?faced|teen|teens|teenage|teenager|teenaged|adolescent|underage|minor|preteen|pubescent|schoolgirl|schoolboy|school uniform|little (girl|boy)|young (girl|boy)|girl|girls|boy|boys|(\d|1[0-7])[- ]?(years?|yrs?)[- ]old)\b|蘿莉|正太|幼女|幼童|女童|男童|兒童|小孩|少女|少年|未成年|小學生|國中生|中學生|高中生|女學生|男學生/gi;
+SIM.ART.adultClean = function (t, item) {
+  t = String(t || ''); SIM.ART.nude.lastIndex = 0;
+  var bad = SIM.ART.nude.test(t); SIM.ART.nude.lastIndex = 0;
+  if (bad) t = t.replace(SIM.ART.nude, '');
+  SIM.ART.young.lastIndex = 0;
+  var yg = !item && SIM.ART.young.test(t); SIM.ART.young.lastIndex = 0;
+  if (yg) t = t.replace(SIM.ART.young, '');
+  if (!bad && !yg) return t;
+  t = t.replace(/\s*,(\s*,)+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[\s,，、]+|[\s,，、]+$/g, '');
+  if (item) return t;
+  return (yg ? 'adult, ' : '') + t + (bad ? (t ? ', ' : '') + 'clothed, no nudity' : '');
 };
 SIM.img = (function () {
   var GAP = 3000, TIMEOUT = 300000, MAXTRY = 3, MAXLIMIT = 200, VER = 2;
@@ -27,8 +42,8 @@ SIM.img = (function () {
   /* 依存檔找出需要配圖的對象，加入排隊 */
   function sync(S) {
     if (!S || !S.opt || S.opt.art === false || S.phase !== 'play') return;
-    /* 成人版不過濾；全年齡版畫風、外觀都過濾 */
-    var cl = S.adult ? function (t) { return t || ''; } : SIM.ART.clean;
+    /* 全年齡版：裸露字眼刪掉、補穿著整齊。成人版：裸露與性行為字眼、偏年輕字眼刪掉，性感字眼保留（12-14 起，之前成人版完全不過濾） */
+    var cl = S.adult ? SIM.ART.adultClean : SIM.ART.clean;
     var p = S.player, style = cl(S.pack.art || '', 1);
     if (p.look_en) {
       var pr = [style, SIM.ART.base, SIM.ART.portrait, (p.gender === '女' ? 'woman' : p.gender === '男' ? 'man' : 'person') + ', ' + cl(p.look_en)].filter(Boolean).join(', ');
