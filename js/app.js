@@ -160,8 +160,9 @@
       return;
     }
     /* 已經套用過的回覆不重套（換裝置、雲端載入、重新整理後載入器沒記到時） */
-    if ((S.evd || []).indexOf(d.id) >= 0) { post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
-    RW.beforeEvents({ id: d.id, pu: d.pu });
+    if ((S.evd || []).indexOf(d.id) >= 0 || (d.alt && (S.evd || []).indexOf(d.alt) >= 0)) { post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
+    /* 更早回合的回覆換了指紋又被送來（換模板、重畫），後面的回合都已套用過：只記下、不重套 */
+    if (RW.beforeEvents({ id: d.id, pu: d.pu }) === 'stale') { S.evd = (S.evd || []).concat(d.id).slice(-40); save(); post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
     var r = E.apply(S, j.events);
     S.evd = (S.evd || []).concat(d.id).slice(-40);
     S.turns = (S.turns | 0) + 1;   /* 這份存檔套用過幾回合（雲端衝突時比較進度用；回溯會跟著退回） */

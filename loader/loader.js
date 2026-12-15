@@ -1,5 +1,5 @@
 (function(){
-/* 萬界面板模擬器 載入器 v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
+/* 萬界面板模擬器 載入器 v0.5：回覆指紋改用事件內容＋正文中文字（同修仙載入器 v0.9），換模板或重畫時舊回覆不會再套一次。v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
 var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1.'+MODE,BRK='sim.brief.v2.'+MODE,BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
@@ -73,15 +73,21 @@ var nodes=[].slice.call(document.querySelectorAll('pre code,.sim-ev')).filter(fu
 var w=welc(),W=w.el,F=evFrom(w.all);
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return;
 var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;if(mm&&w.all.indexOf(mm)<=F)return;
-var k=evKey(c,mm);if(seen[k]||wait[k])return;wait[k]=1;send({t:'events',id:k,text:t,pu:mm?puOf(mm,w.all):''})})}
+var x=evInfo(c,mm),k=x.k,ko=evKeyOld(c,mm);if(seen[ko]&&!seen[k]){mark(k);sigPut(x)}if(seen[k]||wait[k])return;wait[k]=1;sigPut(x);send({t:'events',id:k,alt:ko,text:t,pu:mm?puOf(mm,w.all):''})})}
 /* 回溯／重說／改寫偵測（共用模組 LTRewind，正本在 xiuxian-panel）：events 帶 pu（前一則玩家訊息＋再前一則 AI 開頭的指紋），每秒算畫面上的指紋清單，穩定 3 秒才送 tl */
 function evNode(m){var a=[].slice.call(m.querySelectorAll('pre code,.sim-ev'));for(var i=0;i<a.length;i++){var c=a[i],t=c.textContent||'';if(t.indexOf(OPN)>=0)continue;if(RX.test(t)||((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return c}return null}
-function evKey(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'';return djb(t)+':'+t.length+':'+djb(hd)}
+function evKeyOld(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'';return djb(t)+':'+t.length+':'+djb(hd)}
+/* 回覆的穩定指紋：事件內容＋正文裡的一段中文字。換模板、版面規則、markdown 或多出名字標籤時，用「這段中文字還在正文裡」認出是同一則回覆 */
+var SIGK='sim.embed.sig.v1',sigs=[];try{sigs=JSON.parse(lg(SIGK)||'[]')||[]}catch(e){sigs=[]}
+function cjkAll(m,skip){if(!m)return '';var b=m.querySelector('.message-bubble')||m,t='';(function w(n){if(n===skip)return;if(n.nodeType===3){t+=n.nodeValue;return}if(n.nodeType!==1)return;if(n.matches&&n.matches('pre,.xx-ev,.thinking-panel,.message-actions,.action-buttons'))return;for(var c=n.firstChild;c;c=c.nextSibling)w(c)})(b);return (t.match(/[\u3400-\u9fff]/g)||[]).join('')}
+function evInfo(c,mm){var t=(c.textContent||'').replace(/\s+/g,''),eh=djb(t)+':'+t.length,all=cjkAll(mm,c);for(var i=sigs.length-1;i>=0;i--){var g=sigs[i];if(g[1]===eh&&g[2]&&all.indexOf(g[2])>=0)return {k:g[0]}}var smp=all.length>60?all.slice(20,60):all;return {k:'k2:'+eh+':'+djb(smp),eh:eh,smp:smp}}
+function evKey(c,mm){return evInfo(c,mm).k}
+function sigPut(x){if(!x.eh)return;sigs.push([x.k,x.eh,x.smp]);if(sigs.length>300)sigs.splice(0,sigs.length-300);ls(SIGK,JSON.stringify(sigs))}
 function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
 function uFp(m){return 'u'+djb(nrm(userText(m)))}
-function puOf(mm,all){var i=all.indexOf(mm);if(i<0)return '';var j=i-1;while(j>=0&&!isUser(all[j]))j--;if(j<0)return '';var p=j-1;while(p>=0&&isUser(all[p]))p--;var ph=p>=0?(all[p].textContent||'').replace(/\s+/g,'').slice(0,160):'';return String(djb(nrm(userText(all[j]))+'|'+ph))}
+function puOf(mm,all){var i=all.indexOf(mm);if(i<0)return '';var j=i-1;while(j>=0&&!isUser(all[j]))j--;if(j<0)return '';var p=j-1;while(p>=0&&isUser(all[p]))p--;var ph=p>=0?cjkAll(all[p]).slice(-40):'';return String(djb(nrm(userText(all[j]))+'|'+ph))}
 var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting||!atEnd())return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
-all.forEach(function(m){if(isUser(m)){var t=userText(m);if(t)list.push(uFp(m))}else{var c=evNode(m);if(c)list.push(evKey(c,m))}});
+all.forEach(function(m){if(isUser(m)){var t=userText(m);if(t)list.push(uFp(m))}else{var c=evNode(m);if(c){list.push(evKey(c,m));list.push(evKeyOld(c,m))}}});
 if(!list.length)return;var sig=cvId+'|'+list.join(',');if(sig!==tlSig){tlSig=sig;tlN=0;return}if(++tlN<3||sig===tlSent)return;tlSent=sig;send({t:'tl',conv:cvId,list:list})}
 function loreAdd(A,t){var keys=(A.lk||[]).slice(),pool=A.pool||[];if(!pool.length)return{obj:A.obj,keys:keys};var x=String(t||'').replace(/[​\s]/g,''),hit=pool.filter(function(e){return (e.a||[]).some(function(k){return k&&k.length>=2&&x.indexOf(k)>=0})}).slice(0,A.mx||6);if(!hit.length)return{obj:A.obj,keys:keys};
 var o=JSON.parse(JSON.stringify(A.obj));hit.forEach(function(e){if(!Array.isArray(o[e.c]))o[e.c]=[];o[e.c].push(e.l);keys.push(e.k)});return{obj:o,keys:keys}}

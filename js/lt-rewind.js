@@ -1,4 +1,4 @@
-/* LTRewind v1.0：LunaTalk 面板共用模組「回溯／重說／改寫」
+/* LTRewind v1.1：v1.1 更早回合的回覆被重送時回傳 'stale'，不重套。v1.0：LunaTalk 面板共用模組「回溯／重說／改寫」
  * 平台的回溯會刪掉某則訊息之後的全部內容、重說會換掉最後一則 AI 回覆、改寫會原地改掉最後一則 AI 回覆的文字，
  * 對話編號都不變。面板存檔不會跟著倒退，所以這個模組替最近 N 回合存快照，偵測到上述情況時把存檔換回對應的快照。
  *
@@ -39,7 +39,7 @@ window.LTRewind = (function () {
     C.set(s);
   }
   return {
-    ver: '1.0', ufp: ufp,
+    ver: '1.1', ufp: ufp,
     init: function (cfg) { C = cfg; },
     load: function () {
       if (!C) return Promise.resolve();
@@ -55,18 +55,24 @@ window.LTRewind = (function () {
       log.push({ kind: 's', fp: ufp(text), pre: pre || cp(C.get()), seen: false, at: Date.now() });
       trim(); save();
     },
-    /* 回傳 'redo'：這回合的 AI 回覆被重說／改寫，已先退回這則回覆套用前的狀態 */
+    /* 回傳 'redo'：這回合的 AI 回覆被重說／改寫，已先退回這則回覆套用前的狀態；
+       回傳 'stale'：這則是更早回合（不是最後一則）的回覆換了指紋又送來，呼叫端應略過不套用 */
     beforeEvents: function (d) {
       if (!C || !C.get() || !d || !d.id) return '';
       var res = '';
       if (d.pu) {
+        var last = true;
         for (var i = log.length - 1; i >= 0; i--) {
           var e = log[i];
           if (e.kind !== 'a') continue;
           if (e.pu === d.pu && e.fp !== d.id) {
+            if (!last) return 'stale';   /* 更早回合的回覆又被送來一次（畫面重畫等），後面回合都已套用，不再重套 */
             restore(e.pre); log = log.slice(0, i); res = 'redo';
             if (C.toast) C.toast('這回合的回覆換過了，面板先退回這則回覆之前的數值');
+            break;
           }
+          if (last && e.pu !== d.pu) { last = false; continue; }
+          if (!last) continue;
           break;
         }
       }
