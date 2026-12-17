@@ -5,7 +5,7 @@
   var MODE = /[?&]mode=adult/.test(location.search) ? 'adult' : 'all';
   if (MODE === 'adult') { document.documentElement.classList.add('adult'); var bdg = document.createElement('div'); bdg.className = 't-cell t-adult'; bdg.textContent = '🔞 成人版'; bdg.title = '成人向：親密完整描寫、戰鬥與暴力更直接；所有角色皆成年'; var tp = document.getElementById('top'); if (tp) tp.insertBefore(bdg, tp.firstChild); }
   var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有資源增減、得失物品、換地點、新人物登場、在場人物變動、時間經過，就要在正文後輸出 sim 區塊；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名。）';
-  var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '', turn = 0, recent = {}, curRun = '';
+  var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '', turn = 0, recent = {}, curRun = ''; var curRv = 0;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function num(v, d) { v = Number(v); return isFinite(v) ? v : (d || 0); }
@@ -17,7 +17,7 @@
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
     else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) { LTModelUI.handle(d); cfModelTxt(); }
-    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || '');
+    else if (d.t === 'conv') { curRv = d.rv | 0; onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || ''); }
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'tl') { if (S && d.conv === rawConv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
@@ -40,7 +40,7 @@
       S = E.migrate(s); save(); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv });
       if (S.phase === 'setup' && S.draft) openConfirm(); else { closeModal(); checkEnd(); }
     }, store: ST, key: function () { return 'rw:' + (conv || 'none'); },
-    keep: ['ver', 'conv', 'created', 'runSig', 'uSeen', 'opt', 'seq', 'role', 'mode'], toast: function (m) { toast(m); }, max: 10 });
+    keep: ['ver', 'conv', 'created', 'runSig', 'runV', 'uSeen', 'opt', 'seq', 'role', 'mode'], toast: function (m) { toast(m); }, max: 10 });
 
   /* ---------- 存檔 ---------- */
   /* 存檔不能跨卡讀取（2026-12-11 作者定案）：存檔碼、沿用最近的角色、LunaTalk 頁面備份都要是同一張卡的。
@@ -58,6 +58,7 @@
     if (!S) return;
     if (curRole && !S.role) S.role = curRole;
     if (!S.mode) S.mode = MODE;
+    if (curRv && S.runSig === curRun) S.runV = curRv;
     S.savedAt = Date.now();   /* 最後存檔時間：雲端衝突時比較新舊用 */
     ST.set(key(), S); ST.set('last.' + MODE, { conv: conv, mode: MODE, role: curRole || S.role || '', name: S.player.name, world: S.pack.name, at: Date.now() });
     arm();
@@ -118,7 +119,10 @@
         conv = rawConv + '@' + (curRole || MODE);
         return loadConv(u, '', false, mine, true);
       }
-      if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
+      /* run 的算法在載入器改過（手機版原本讀不到開場白、電腦與手機算出來不同）。兩邊算法版本不同時不能拿來比，
+         否則更新後會把玩家目前的角色當成舊的收走：只把編號換成新的。真的重新開始時 u 是 0，由下面的檢查處理 */
+      if (s && curRun && s.runSig !== undefined && (s.runV | 0) !== curRv) { if (curRv > (s.runV | 0)) { s.runSig = curRun; s.runV = curRv; ST.set(key(), s); } }
+      else if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
         s = null; ST.del(key()); RW.load().then(function () { RW.clear(); });
         toast('偵測到這個對話重新開始，舊角色已備份');

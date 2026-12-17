@@ -1,5 +1,5 @@
 (function(){
-/* 萬界面板模擬器 載入器 v0.6：手機版讀不到對話編號時，改從記憶面板讀（同修仙 v0.10）。v0.5：回覆指紋改用事件內容＋正文中文字（同修仙載入器 v0.9），換模板或重畫時舊回覆不會再套一次。v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
+/* 萬界面板模擬器 載入器 v0.7：手機版不在畫面上的訊息讀不到文字（content-visibility），改成自己從節點取字；只取正文，不再混進卡名與「複製、重新生成」按鈕，電腦與手機版面算出的指紋一致；對話編號優先讀不會停在舊值的元件。v0.6：手機版讀不到對話編號時，改從記憶面板讀（同修仙 v0.10）。v0.5：回覆指紋改用事件內容＋正文中文字（同修仙載入器 v0.9），換模板或重畫時舊回覆不會再套一次。v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
 var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1.'+MODE,BRK='sim.brief.v2.'+MODE,BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
@@ -79,8 +79,12 @@ function evNode(m){var a=[].slice.call(m.querySelectorAll('pre code,.sim-ev'));f
 function evKeyOld(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'';return djb(t)+':'+t.length+':'+djb(hd)}
 /* 回覆的穩定指紋：事件內容＋正文裡的一段中文字。換模板、版面規則、markdown 或多出名字標籤時，用「這段中文字還在正文裡」認出是同一則回覆 */
 var SIGK='sim.embed.sig.v1',sigs=[];try{sigs=JSON.parse(lg(SIGK)||'[]')||[]}catch(e){sigs=[]}
-function cjkAll(m,skip){if(!m)return '';var b=m.querySelector('.message-bubble')||m,t='';(function w(n){if(n===skip)return;if(n.nodeType===3){t+=n.nodeValue;return}if(n.nodeType!==1)return;if(n.matches&&n.matches('pre,.xx-ev,.thinking-panel,.message-actions,.action-buttons'))return;for(var c=n.firstChild;c;c=c.nextSibling)w(c)})(b);return (t.match(/[\u3400-\u9fff]/g)||[]).join('')}
-function evInfo(c,mm){var t=(c.textContent||'').replace(/\s+/g,''),eh=djb(t)+':'+t.length,all=cjkAll(mm,c);for(var i=sigs.length-1;i>=0;i--){var g=sigs[i];if(g[1]===eh&&g[2]&&all.indexOf(g[2])>=0)return {k:g[0]}}var smp=all.length>60?all.slice(20,60):all;return {k:'k2:'+eh+':'+djb(smp),eh:eh,smp:smp}}
+/* 正文容器：電腦版 .message-bubble，手機版 .msg-content-wrap（手機版外層還有卡名與按鈕文字） */
+var TBAR='複製重新生成'+'上下文用量';function bodyEl(m){return m.querySelector('.message-bubble')||m.querySelector('.msg-content-wrap')||m}
+/* 看得見的文字。手機版不在畫面上的訊息 innerText 是空字串（content-visibility:auto），所以自己走訪節點：略過隱藏的元素，區塊之間換行。內容沒變就用上次的結果 */
+var vtC=new WeakMap();function vtxt(el){var raw=el.textContent||'',h=vtC.get(el);if(h&&h[0]===raw)return h[1];var t='';(function w(n){if(n.nodeType===3){t+=n.nodeValue;return}if(n.nodeType!==1)return;var g=n.tagName;if(g==='BR'){t+='\n';return}if(g==='SCRIPT'||g==='STYLE')return;var d=window.getComputedStyle(n).display;if(d==='none')return;var k=d!=='contents'&&d.indexOf('inline')!==0;if(k)t+='\n';for(var c=n.firstChild;c;c=c.nextSibling)w(c);if(k)t+='\n'})(el);t=t.replace(/[ \t]*\n\s*/g,'\n').trim();vtC.set(el,[raw,t]);return t}
+function cjkAll(m,skip,whole){if(!m)return '';var b=whole?(m.querySelector('.message-bubble')||m):bodyEl(m),t='';(function w(n){if(n===skip)return;if(n.nodeType===3){t+=n.nodeValue;return}if(n.nodeType!==1)return;if(n.matches&&n.matches('pre,.xx-ev,.thinking-panel,.message-actions,.action-buttons'))return;for(var c=n.firstChild;c;c=c.nextSibling)w(c)})(b);return (t.match(/[\u3400-\u9fff]/g)||[]).join('')}
+function evInfo(c,mm){var t=(c.textContent||'').replace(/\s+/g,''),eh=djb(t)+':'+t.length,all=cjkAll(mm,c),old=cjkAll(mm,c,1);/* old：這次修正之前的取法，認得更新前在手機記下的指紋 */for(var i=sigs.length-1;i>=0;i--){var g=sigs[i];if(g[1]===eh&&g[2]&&(all.indexOf(g[2])>=0||old.indexOf(g[2])>=0||(all&&g[2].indexOf(all+TBAR)>=0))){if(all.indexOf(g[2])<0)sigPut({k:g[0],eh:eh,smp:all.length>60?all.slice(20,60):all});return {k:g[0]}}}var smp=all.length>60?all.slice(20,60):all;return {k:'k2:'+eh+':'+djb(smp),eh:eh,smp:smp}}
 function evKey(c,mm){return evInfo(c,mm).k}
 function sigPut(x){if(!x.eh)return;sigs.push([x.k,x.eh,x.smp]);if(sigs.length>300)sigs.splice(0,sigs.length-300);ls(SIGK,JSON.stringify(sigs))}
 function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
@@ -93,7 +97,7 @@ function loreAdd(A,t){var keys=(A.lk||[]).slice(),pool=A.pool||[];if(!pool.lengt
 var o=JSON.parse(JSON.stringify(A.obj));hit.forEach(function(e){if(!Array.isArray(o[e.c]))o[e.c]=[];o[e.c].push(e.l);keys.push(e.k)});return{obj:o,keys:keys}}
 function blkTxt(el){var c=el.cloneNode(true);[].forEach.call(c.querySelectorAll('br'),function(b){b.replaceWith('\n')});return (c.textContent||'').replace(/\n{3,}/g,'\n\n').trim()}
 function isDlg(t){var m0=t.match(/^[「『][^」』]*[」』]/);return (!!m0&&m0[0].length===t.length)||/^[^\s：:「」]{1,10}[：:]\s*[「『]/.test(t)}
-function parseMsg(item){var rt=item.querySelector('.message-bubble')||item,out=[];
+function parseMsg(item){var rt=bodyEl(item),out=[];
 var els=rt.querySelectorAll('p,hc-btn,hc-collapse,.hc-hr,li');
 [].forEach.call(els,function(el){var tg=el.tagName;
 if(el.closest('pre,.sim-ev,hc-form,.action-buttons,.message-actions,.thinking-panel,#sim-root'))return;
@@ -105,7 +109,7 @@ if(el.classList.contains('hc-hr')){out.push({k:'hr'});return}
 if(el.classList.contains('hc-h1'))return;
 var t2=blkTxt(el);if(!t2)return;
 var c=el.classList,k=c.contains('hc-st')?'st':c.contains('hc-d')?'d':c.contains('hc-p')?'p':isDlg(t2)?'d':'p';out.push({k:k,t:t2})});
-if(!out.length){var tx=(rt.innerText||'').trim();if(tx)tx.split(/\n+/).forEach(function(l){l=l.trim();if(l)out.push({k:isDlg(l)?'d':'p',t:l})})}
+if(!out.length){var tx=vtxt(rt);if(tx)tx.split(/\n+/).forEach(function(l){l=l.trim();if(l)out.push({k:isDlg(l)?'d':'p',t:l})})}
 return out}
 function vis(a){var on=a.some(function(e){return e.getClientRects().length>0});return on?a.filter(function(e){return e.getClientRects().length>0}):a}
 function msgs(sel){return vis([].slice.call(document.querySelectorAll(sel)).filter(function(m){return !root.contains(m)}))}
@@ -113,10 +117,10 @@ function isUser(m){return m.classList.contains('is-user')||m.getAttribute('data-
 /* 開場白：同一對話裡重新開始時，舊的一輪留在畫面上，只取最後一則開場白之後；run 是開場白前一則訊息的雜湊，沒有就空字串 */
 var WELK='你的世界'+'，由你決定';
 function allMsgs(){var all=[].slice.call(document.querySelectorAll('.message-item,[data-lt="message"]')).filter(function(m){return !root.contains(m)&&!m.classList.contains('is-system-only')&&!m.classList.contains('summary-message')});return vis(all.filter(function(m){return !all.some(function(o){return o!==m&&o.contains(m)})}))}
-function welc(){var all=allMsgs(),i=-1;for(var j=all.length-1;j>=0;j--){var m=all[j];if(!isUser(m)&&((m.querySelector('.message-bubble')||m).innerText||'').indexOf(WELK)>=0){i=j;break}}
-var run='';if(i>0){var pv=all[i-1];run=String(djb(((pv.querySelector('.message-bubble')||pv).innerText||'').replace(/\s+/g,'').slice(0,300)))}return {all:all,i:i,el:i>=0?all[i]:null,run:run}}
+function welc(){var all=allMsgs(),i=-1;for(var j=all.length-1;j>=0;j--){var m=all[j];if(!isUser(m)&&(bodyEl(m).textContent||'').indexOf(WELK)>=0){i=j;break}}
+var run='';if(i>0){var pv=all[i-1];run=String(djb(vtxt(bodyEl(pv)).replace(/\s+/g,'').slice(0,300)))}return {all:all,i:i,el:i>=0?all[i]:null,run:run}}
 function before(m,w){return !!(w&&m&&m!==w&&(m.compareDocumentPosition(w)&Node.DOCUMENT_POSITION_FOLLOWING))}
-function userText(m){var rt=m.querySelector('.message-bubble')||m,t=(rt.innerText||'').trim(),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,i);i=t.indexOf(TAILK);if(i>=0)t=t.slice(0,i);return t.replace(/🧭\s*已附面板狀態/g,'').trim()}
+function userText(m){var t=vtxt(bodyEl(m)),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,i);i=t.indexOf(TAILK);if(i>=0)t=t.slice(0,i);return t.replace(/🧭\s*已附面板狀態/g,'').trim()}
 /* 整段對話：最近 40 則交給面板畫劇情串流 */
 function histScan(){if(!ready)return;
 var w=welc(),all=w.i>0?w.all.slice(w.i):w.all;
@@ -126,12 +130,12 @@ if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting})}}
 /* 對話 ID：沿用 v1.3 */
 function cvWalkV(vn,d,o){if(!vn||d>400||typeof vn!=='object')return;if(vn.component){cvWalkI(vn.component,d+1,o);return}if(vn.suspense&&vn.suspense.activeBranch)cvWalkV(vn.suspense.activeBranch,d+1,o);if(Array.isArray(vn.children))for(var i=0;i<vn.children.length;i++)cvWalkV(vn.children[i],d+1,o)}
 /* 手機版（2026-12 起）聊天頁元件沒有名字，只剩記憶面板 MemoryPanel 帶 conversationId：當備用，往上找帶 roleId 的聊天頁來判斷是不是這張卡、有沒有停用 */
-function cvMem(ins){var p=ins.parent,rid='',off=false,k=0;while(p&&k<12){if(p.isDeactivated||p.isUnmounted)off=true;if(!rid&&p.attrs&&p.attrs.roleId)rid=String(p.attrs.roleId);p=p.parent;k++}return {props:{conversationId:ins.props.conversationId,roleId:rid},isDeactivated:off,isUnmounted:!!ins.isUnmounted,subTree:ins.subTree,mem:1}}
-function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||ins.type.__name);if(n==='rw-chatDetail'&&ins.props&&ins.props.conversationId)o.push(ins);else if(n==='MemoryPanel'&&ins.props&&ins.props.conversationId)o.push(cvMem(ins));cvWalkV(ins.subTree,d+1,o)}
-function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);var o1=o.filter(function(x){return !x.mem});if(o1.length)o=o1;if(!o.length)return '';/* 手機版 KeepAlive 會留下別張卡的聊天頁元件，它的 el 常是文字節點（舊判斷一律當成看得見），會讀到別張卡的對話編號：改看最近的元素、排除已停用的、roleId 不同的 */
+function cvMem(ins){var p=ins,rid='',off=false;while(p){if(p.isDeactivated||p.isUnmounted)off=true;if(!rid)rid=String((p.props&&p.props.roleId)||(p.attrs&&p.attrs.roleId)||'');p=p.parent}return {props:{conversationId:ins.props.conversationId,roleId:rid},isDeactivated:off,isUnmounted:!!ins.isUnmounted,subTree:ins.subTree,mem:1}}
+function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||ins.type.__name);if(n==='rw-chatDetail'&&ins.props&&ins.props.conversationId)o.push(ins);else if(n==='MemoryPanel'&&ins.props&&ins.props.conversationId)o.push(cvMem(ins));else if((n==='conversation-notepad-modal'||n==='user-directive-modal')&&ins.props&&ins.props.conversationId){var pm=cvMem(ins);pm.pri=1;o.push(pm)}cvWalkV(ins.subTree,d+1,o)}
+var cvPri=false;function convVue(){cvPri=false;try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);/* 電腦版：切換對話、打開右側對話記錄時 rw-chatDetail 會停在舊編號或消失，這兩個元件不會 */var pr=o.filter(function(x){return x.pri&&!x.isDeactivated&&!x.isUnmounted&&(!x.props.roleId||!ROLE||x.props.roleId===ROLE)});cvPri=pr.length>0;if(cvPri)return String(pr[pr.length-1].props.conversationId);o=o.filter(function(x){return !x.pri});var o1=o.filter(function(x){return !x.mem});if(o1.length)o=o1;if(!o.length)return '';/* 手機版 KeepAlive 會留下別張卡的聊天頁元件，它的 el 常是文字節點（舊判斷一律當成看得見），會讀到別張卡的對話編號：改看最近的元素、排除已停用的、roleId 不同的 */
 var ok=function(x){if(x.isDeactivated||x.isUnmounted)return false;var rid=x.props&&x.props.roleId;if(rid&&ROLE&&String(rid)!==ROLE)return false;return true};var seeE=function(x){var el=x.subTree&&x.subTree.el;if(!el||!el.isConnected)return false;var n=el.nodeType===1?el:(el.parentElement);return !!n&&n.getClientRects().length>0};var c=o.filter(ok),v=c.filter(seeE);var id=String((v[v.length-1]||c[c.length-1]||o[o.length-1]).props.conversationId);if(id)window.__simVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__simNetHook)return;window.__simNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__simVueLast||'';window.__simNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__simu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__simu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
-function convId(){var v=convVue(),n=window.__simNet;if(n&&n.id&&n.vue===v)return n.id;return v}
+function convId(){var v=convVue();if(cvPri)return v;var n=window.__simNet;if(n&&n.id&&n.vue===v)return n.id;return v}
 /* 對話 ID 黏著：平台背景請求偶爾讓偵測到的 ID 跳回舊對話（玩家回報「玩到一半載入舊對話」）。
    畫面內容（開場白位置＋第一則玩家訊息）沒變時，不接受 ID 變更；內容換了才換對話。 */
 var stick=null;function convFp(w){var us=(w.i>0?w.all.slice(w.i):w.all).filter(isUser);return w.run+'|'+(us.length?djb(userText(us[0]).slice(0,200)):'0')}
@@ -140,7 +144,7 @@ if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 /* 同一段對話繼續往下（開頭相同、訊息只增不減）就當作 ID 誤判，沿用原本的對話 */
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id),role:ROLE||'',cloud:lg('sim.cloud.code')||''})}
+var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,rv:2,bak:bakGet(id),role:ROLE||'',cloud:lg('sim.cloud.code')||''})}
 /* 換 AI 模型（共用模組 lt-model.js，正本在 xiuxian-panel）：選模型頁期間暫停掃描對話 */
 function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
@@ -167,7 +171,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','sim-panel');f
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var b=e.target.closest('[data-b]');if(b){bOpen=b.getAttribute('data-b')==='on';ls(BUIK,bOpen?'on':'off');bcard();return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.SIMP={ver:'1.1',mode:MODE,dispose:dispose};
+window.SIMP={ver:'0.7',mode:MODE,dispose:dispose};
 function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
 if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=URL_.replace(/\?.*$/,'')+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
 try{if(window.luna){
