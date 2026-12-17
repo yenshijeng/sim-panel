@@ -21,7 +21,9 @@ SIM.DEFAULT_PACK = {
 };
 
 SIM.pack = (function () {
-  function str(v, n) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n || 12); }
+  /* AI 有時把文字欄寫成物件（例如 {"name":"機體裝備","desc":…}），直接轉字串會變成「[object Object]」：先取裡面的名稱 */
+  function txt(v) { return v && typeof v === 'object' ? (v.name != null ? v.name : v.label != null ? v.label : v.title != null ? v.title : v.text != null ? v.text : v.value != null ? v.value : '') : v; }
+  function str(v, n) { v = txt(v); return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n || 12); }
   function num(v, d) { v = Number(v); return isFinite(v) ? v : d; }
   function okKey(k, used, i, pre) {
     k = String(k || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16);

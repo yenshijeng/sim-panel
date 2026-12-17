@@ -2,7 +2,9 @@
 window.SIM = window.SIM || {};
 SIM.engine = (function () {
   var P = function () { return SIM.pack; };
-  function str(v, n) { return String(v == null ? '' : v).trim().slice(0, n || 60); }
+  /* AI 有時把文字欄寫成物件（例如 {"name":"機體裝備","desc":…}），直接轉字串會變成「[object Object]」：先取裡面的名稱 */
+  function txt(v) { return v && typeof v === 'object' ? (v.name != null ? v.name : v.label != null ? v.label : v.title != null ? v.title : v.text != null ? v.text : v.value != null ? v.value : '') : v; }
+  function str(v, n) { v = txt(v); return String(v == null ? '' : v).trim().slice(0, n || 60); }
   function num(v, d) { v = Number(v); return isFinite(v) ? v : (d || 0); }
   function clamp(v, lo, hi) { v = num(v); return Math.max(lo, Math.min(hi, v)); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -422,11 +424,30 @@ SIM.engine = (function () {
     };
   }
 
+  /* 12-17 以前：AI 把物品分類、狀態等級寫成物件時，存檔裡留下「[objec」。原名救不回來，換回預設值 */
+  function fixObj(s) {
+    var p = s.pack, D = SIM.DEFAULT_PACK, bad = function (x) { return /^\[obje/.test(String(x)); };
+    if (!p) return;
+    if ((p.itemCats || []).some(bad)) {
+      var keep = p.itemCats.filter(function (x) { return !bad(x); });
+      D.itemCats.forEach(function (c) { if (keep.indexOf(c) < 0 && keep.length < 6) keep.push(c); });
+      if (keep.indexOf('雜物') < 0) keep.push('雜物');
+      p.itemCats = keep;
+      (s.items || []).forEach(function (it) { if (keep.indexOf(it.cat) < 0) it.cat = '雜物'; });
+    }
+    if ((p.hurt || []).some(bad)) {
+      var i = Math.max(0, p.hurt.indexOf(s.hurt));
+      p.hurt = D.hurt.slice(); s.hurt = p.hurt[Math.min(i, p.hurt.length - 1)];
+    }
+    (p.stats || []).forEach(function (d) { if (d.kind === 'ladder' && (d.steps || []).some(bad)) d.steps = d.steps.map(function (x, j) { return bad(x) ? '第' + (j + 1) + '級' : x; }); });
+    (s.items || []).forEach(function (it) { if (bad(it.name)) it.name = '不明物品'; });
+  }
   function migrate(s) {
     if (!s.pending) s.pending = [];
     if (!s.scene) s.scene = [];
     if (!s.opt) s.opt = { art: true };
     if (s.dead === undefined) s.dead = false;
+    fixObj(s);
     return s;
   }
 
