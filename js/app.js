@@ -14,10 +14,10 @@
   function post(m) { if (DEMO) return demoHandle(m); try { parent.postMessage(Object.assign({ lt: 1 }, m), '*'); } catch (e) {} }
   window.addEventListener('message', function (e) {
     var d = e.data; if (!d || d.lt !== 1) return;
-    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
+    if (d.t === 'hist') { hist = d.items || []; histTag = { cv: d.cv, ft: d.ft }; renderStream(); setBusy(!!d.busy); if (!d.busy) stPlace(); }
     else if (d.t === 'busy') setBusy(!!d.on);
     else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) { LTModelUI.handle(d); cfModelTxt(); }
-    else if (d.t === 'conv') { curRv = d.rv | 0; onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || ''); }
+    else if (d.t === 'conv') { curRv = d.rv | 0; curFt = d.ft || ''; onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || ''); }
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'tl') { if (S && d.conv === rawConv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
@@ -101,6 +101,13 @@
 
   /* run：同一個對話「重新開始」後，開場白前一則訊息的雜湊 */
   var rawConv = '', curRole = '';
+  /* 換對話時聊天畫面先換、面板存檔晚一兩秒才換：載入器送來的帳目與整段對話附上它屬於哪個對話（cv＝平台對話編號、ft＝開場白後第一則玩家訊息），
+     和目前的存檔對不上就先不寫入（帳目回 later，載入器稍後再送）。沒有 cv 是舊載入器，照舊放行 */
+  var curFt = '', histTag = {};
+  function mineMsg(d) {
+    return !!S && (d.cv === undefined ||
+      ((!d.cv || d.cv === rawConv) && (!d.ft || !curFt || d.ft === curFt)));
+  }
   function onConv(id, u, run, bakCode, role, hostCode) {
     var same = !!S && id === rawConv, mine = S;
     cloudHost(hostCode);
@@ -138,7 +145,7 @@
       RW.load();
       /* 換到有存檔的對話：上一個對話留下的視窗（例如建立世界表單）要關掉 */
       if (s && !same) closeModal();
-      if (s) { S = E.migrate(s); SIM.img.retryFailed(S); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv }); SIM.img.sync(S); resume(); cloudCheck(); return; }
+      if (s) { S = E.migrate(s); SIM.img.retryFailed(S); render(); arm(); post({ t: 'brief', data: E.brief(S), conv: conv }); SIM.img.sync(S); resume(); cloudCheck(); stPlace(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
@@ -153,7 +160,7 @@
   function parseBlock(text) { return SIM.parseBlock(text); }
   function onEvents(d) {
     /* AI 還在打字時不讀：半截的區塊會被修復成「完整」的，打完又再套用一次 */
-    if (!S || busy) { post({ t: 'ingested', id: d.id, status: 'later' }); return; }
+    if (!S || busy || !mineMsg(d)) { post({ t: 'ingested', id: d.id, status: 'later' }); return; }
     var j = parseBlock(d.text);
     if (!j) { post({ t: 'ingested', id: d.id, status: 'ok', msg: '事件格式無法解析，已略過' }); if (S.phase === 'setup') worldFail('世界設定的格式寫壞了'); return; }
     if (S.phase === 'setup') {
@@ -221,6 +228,8 @@
   /* 時空列換了地點但 AI 忘了寫 go：照時空列校正地點 */
   function stPlace() {
     if (!S || S.phase !== 'play' || S.dead) return;
+    /* 別的對話的畫面、或只有開場白（新對話）時不讀 */
+    if (!mineMsg(histTag) || !hist.some(function (h) { return h.r === 'u'; })) return;
     var last = null;
     for (var i = hist.length - 1; i >= 0; i--) if (hist[i].r === 'a') { last = hist[i]; break; }
     var st = last && (last.b || []).filter(function (b) { return b.k === 'st'; })[0];

@@ -1,5 +1,5 @@
 (function(){
-/* 萬界面板模擬器 載入器 v0.7：手機版不在畫面上的訊息讀不到文字（content-visibility），改成自己從節點取字；只取正文，不再混進卡名與「複製、重新生成」按鈕，電腦與手機版面算出的指紋一致；對話編號優先讀不會停在舊值的元件。v0.6：手機版讀不到對話編號時，改從記憶面板讀（同修仙 v0.10）。v0.5：回覆指紋改用事件內容＋正文中文字（同修仙載入器 v0.9），換模板或重畫時舊回覆不會再套一次。v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
+/* 萬界面板模擬器 載入器 v0.8：換對話時聊天畫面先換、面板存檔晚一兩秒才換，送給面板的帳目（events）與整段對話（hist）附上這批內容屬於哪個對話（cv）與開場白後第一則玩家訊息（ft），面板核對後才寫入；換對話時角落狀態卡跟著更新（正本 wanggou-panel 載入器 1.3）。v0.7：手機版不在畫面上的訊息讀不到文字（content-visibility），改成自己從節點取字；只取正文，不再混進卡名與「複製、重新生成」按鈕，電腦與手機版面算出的指紋一致；對話編號優先讀不會停在舊值的元件。v0.6：手機版讀不到對話編號時，改從記憶面板讀（同修仙 v0.10）。v0.5：回覆指紋改用事件內容＋正文中文字（同修仙載入器 v0.9），換模板或重畫時舊回覆不會再套一次。v0.4：往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測（同修仙載入器 v0.8）。v0.3：同步碼（雲端存檔）另存在 LunaTalk 頁面 sim.cloud.code，面板儲存被瀏覽器封鎖時用。v0.2：版面規則只放載入用的小段程式，本檔放在 GitHub Pages，改版只要 push；新對話自動打開面板。v0.1：從修仙面板載入器 v0.2 分支；加上 MODE（all／adult）與原生聊天精簡狀態卡 */
 if(window.SIMP)return;
 var MODE=window.SIM_MODE==='adult'?'adult':'all';
 var URL_='https://yenshijeng.github.io/sim-panel/?mode='+MODE,SEEN='sim.embed.seen.v1',UIK='sim.embed.ui.v1.'+MODE,BRK='sim.brief.v2.'+MODE,BUIK='sim.brief.ui.v1',OPN='[['+'SIM]]',CLS='[['+'/SIM]]',TAILK='（以上是'+'面板狀態';
@@ -70,10 +70,10 @@ d=document.scrollingElement||document.documentElement;if(d&&d.scrollHeight>d.cli
 function evFrom(all){var n=0;for(var j=all.length-1;j>=0;j--){if(isUser(all[j])&&++n===2)return j}return -1}
 function scan(){if(!ready||!atEnd())return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.sim-ev')).filter(function(c){return !root.contains(c)});
-var w=welc(),W=w.el,F=evFrom(w.all);
+var w=welc(),W=w.el,F=evFrom(w.all),tg=null;
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return;
 var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;if(mm&&w.all.indexOf(mm)<=F)return;
-var x=evInfo(c,mm),k=x.k,ko=evKeyOld(c,mm);if(seen[ko]&&!seen[k]){mark(k);sigPut(x)}if(seen[k]||wait[k])return;wait[k]=1;sigPut(x);send({t:'events',id:k,alt:ko,text:t,pu:mm?puOf(mm,w.all):''})})}
+var x=evInfo(c,mm),k=x.k,ko=evKeyOld(c,mm);if(seen[ko]&&!seen[k]){mark(k);sigPut(x)}if(seen[k]||wait[k])return;wait[k]=1;sigPut(x);if(!tg)tg=tagW(w);send({t:'events',id:k,alt:ko,text:t,pu:mm?puOf(mm,w.all):'',cv:tg.cv,ft:tg.ft})})}
 /* 回溯／重說／改寫偵測（共用模組 LTRewind，正本在 xiuxian-panel）：events 帶 pu（前一則玩家訊息＋再前一則 AI 開頭的指紋），每秒算畫面上的指紋清單，穩定 3 秒才送 tl */
 function evNode(m){var a=[].slice.call(m.querySelectorAll('pre code,.sim-ev'));for(var i=0;i<a.length;i++){var c=a[i],t=c.textContent||'';if(t.indexOf(OPN)>=0)continue;if(RX.test(t)||((' '+(c.className||'')+' ').indexOf(' language-sim ')>=0&&/"type"\s*:/.test(t)))return c}return null}
 function evKeyOld(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'';return djb(t)+':'+t.length+':'+djb(hd)}
@@ -125,8 +125,8 @@ function userText(m){var t=vtxt(bodyEl(m)),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,
 function histScan(){if(!ready)return;
 var w=welc(),all=w.i>0?w.all.slice(w.i):w.all;
 var items=[];all.slice(-40).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',t:t})}else{var b=parseMsg(m);if(b.length)items.push({r:'a',b:b})}});
-var sig=djb(JSON.stringify(items))+':'+items.length;
-if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting})}}
+var tg=tagW(w),sig=djb(JSON.stringify(items))+':'+items.length+':'+tg.cv;
+if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting,cv:tg.cv,ft:tg.ft})}}
 /* 對話 ID：沿用 v1.3 */
 function cvWalkV(vn,d,o){if(!vn||d>400||typeof vn!=='object')return;if(vn.component){cvWalkI(vn.component,d+1,o);return}if(vn.suspense&&vn.suspense.activeBranch)cvWalkV(vn.suspense.activeBranch,d+1,o);if(Array.isArray(vn.children))for(var i=0;i<vn.children.length;i++)cvWalkV(vn.children[i],d+1,o)}
 /* 手機版（2026-12 起）聊天頁元件沒有名字，只剩記憶面板 MemoryPanel 帶 conversationId：當備用，往上找帶 roleId 的聊天頁來判斷是不是這張卡、有沒有停用 */
@@ -144,7 +144,11 @@ if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 /* 同一段對話繼續往下（開頭相同、訊息只增不減）就當作 ID 誤判，沿用原本的對話 */
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,rv:2,bak:bakGet(id),role:ROLE||'',cloud:lg('sim.cloud.code')||''})}
+/* 開場白後第一則玩家訊息 */
+function firstT(w){if(w.i<0)return '';for(var j=w.i+1;j<=w.i+3&&j<w.all.length;j++)if(isUser(w.all[j]))return userText(w.all[j]).slice(0,300);return ''}
+/* 這批內容屬於哪個對話 */
+function tagW(w){var u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length;return {cv:stickId(convId(),w,u)||'',ft:firstT(w)}}
+var cvLast=null,cvPrev='',cvN=0,autoK='';function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),ft=firstT(w),k=id+'|'+(u>0?1:0)+'|'+w.run+'|'+djb(ft);if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==id+'|'+w.run){autoK=id+'|'+w.run;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;bcard();send({t:'conv',id:id,u:u,run:w.run,rv:2,ft:ft,bak:bakGet(id),role:ROLE||'',cloud:lg('sim.cloud.code')||''})}
 /* 換 AI 模型（共用模組 lt-model.js，正本在 xiuxian-panel）：選模型頁期間暫停掃描對話 */
 function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
