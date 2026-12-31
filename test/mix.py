@@ -83,13 +83,18 @@ with sync_playwright() as p:
         ok(b1 and '乙局' in b1 and '770' in b1, '乙局開局：世界設定與開場帳目都收到')
 
         # 測試 1：甲局最新回覆的帳目還沒登記過，從乙切到甲
-        A2 = A + user('我走去艦橋。') + ai('宇宙曆796年4月12日 11:30｜艦橋', '艦橋上，這段是還沒登記過的回覆。',
-              [{'type': 'res', 'key': 'mark', 'n': 500, 'why': '獎金'}, {'type': 'item', 'name': '甲局的寶石', 'cat': '雜物'}])
+        # 回覆同時有 time 事件與寫好結果的時空列（正式站常見）：時間只能加一次
+        import json as _j
+        t0 = _j.loads(a1)[2]; mn = t0['hh'] * 60 + t0['mm'] + 18; t1 = {'y': t0['y'], 'm': t0['m'], 'd': t0['d'], 'hh': mn // 60, 'mm': mn % 60}
+        A2 = A + user('我走去艦橋。') + ai('宇宙曆%d年%d月%d日 %02d:%02d｜艦橋' % (t1['y'], t1['m'], t1['d'], t1['hh'], t1['mm']), '艦橋上，這段是還沒登記過的回覆。',
+              [{'type': 'time', 'add': '18分'}, {'type': 'res', 'key': 'mark', 'n': 500, 'why': '獎金'}, {'type': 'item', 'name': '甲局的寶石', 'cat': '雜物'}])
         nid('E1'); chat(A2); pg.wait_for_timeout(6000)
         b2 = val('E2'); ok(b2 == b1, '切回甲局：乙局完全沒變 ' + str(b2))
         a3 = val('E1'); print('   甲', a3)
         ok(a3 and '甲局的寶石:1' in a3 and '艦橋' in a3 and '1240' in a3, '甲局收到自己的帳目與地點')
         ok('1240' in fr.inner_text('#top'), '面板顯示甲局 1240')
+        ta = _j.loads(a3)[2] if a3 else {}
+        ok(ta.get('hh') == t1['hh'] and ta.get('mm') == t1['mm'], '甲局時間只加一次（%02d:%02d）' % (t1['hh'], t1['mm']) + ' ' + str(ta))
         nid('E2'); chat(B); pg.wait_for_timeout(5000)
         ok(val('E1') == a3 and val('E2') == b1, '再切回乙局，兩局都沒變')
         nid('E1'); chat(A2); pg.wait_for_timeout(5000)

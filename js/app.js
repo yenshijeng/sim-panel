@@ -232,6 +232,8 @@
     if (!mineMsg(histTag) || !hist.some(function (h) { return h.r === 'u'; })) return;
     var last = null;
     for (var i = hist.length - 1; i >= 0; i--) if (hist[i].r === 'a') { last = hist[i]; break; }
+    /* 這則回覆的帳目還沒套用（換對話後載入器正要補送）：等套用完、載入器重送 hist 再校正，免得經過時間加兩次 */
+    if (last && last.ep) return;
     var st = last && (last.b || []).filter(function (b) { return b.k === 'st'; })[0];
     if (!st || st.t === S.lastSt) return;
     S.lastSt = st.t;
